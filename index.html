@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>⚡ Wi-Fi File Share Pro</title>
+    <title>⚡ Wi-Fi File Share Pro (Turbo Speed)</title>
     <!-- PeerJS for WebRTC Data Channel communication -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <!-- QRCode generation library -->
@@ -30,17 +30,17 @@
 <div class="w-full max-w-md glass-panel p-6 sm:p-8 rounded-3xl shadow-2xl border border-white/20">
     <!-- Header Section -->
     <div class="text-center mb-6">
-        <div class="inline-flex items-center justify-center w-16 h-16 bg-blue-600 text-white rounded-2xl shadow-lg shadow-blue-500/30 mb-3 text-2xl">
-            ⚡
+        <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-tr from-blue-600 to-indigo-500 text-white rounded-2xl shadow-lg shadow-blue-500/30 mb-3 text-2xl">
+            🚀
         </div>
-        <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Wi-Fi File Share Pro</h1>
-        <p class="text-slate-500 text-sm mt-1">අන්තර්ජාලය නැතුව High-Speed ෆයිල් හුවමාරුවක්</p>
+        <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Wi-Fi Turbo Share</h1>
+        <p class="text-slate-500 text-sm mt-1">උපරිම වේගයෙන් (Turbo Mode) ෆයිල් හුවමාරුව</p>
     </div>
 
     <!-- Main Navigation Menu -->
     <div id="menu" class="space-y-3">
-        <div class="p-3 bg-blue-50 text-blue-700 rounded-xl text-xs font-semibold text-center mb-4 border border-blue-100">
-            ℹ️ ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කර තිබිය යුතුය.
+        <div class="p-3 bg-blue-50 text-blue-700 rounded-xl text-xs font-semibold text-center mb-4 border border-blue-100 leading-relaxed">
+            ⚡ <b>Turbo Speed Mode:</b> ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කර විශාල ෆයිල් තත්පර කිහිපයකින් යවන්න!
         </div>
         <button onclick="startSend()" class="w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-2xl shadow-lg shadow-blue-500/25 transition-all transform active:scale-98 flex items-center justify-center space-x-3 text-base">
             <span>📤</span>
@@ -67,20 +67,20 @@
         <div id="file-transfer-area" class="hidden space-y-4">
             <div class="p-3 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-semibold text-center border border-emerald-100 flex items-center justify-center space-x-2">
                 <span>✅</span>
-                <span>ෆෝන් එක සාර්ථකව සම්බන්ධ විය!</span>
+                <span>ෆෝන් එක සාර්ථකව සම්බන්ධ විය! (Turbo Connected)</span>
             </div>
             
             <div id="drop-area" class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/50 rounded-2xl p-6 text-center relative transition-all cursor-pointer">
                 <span class="text-3xl block mb-2">📁</span>
                 <span class="text-sm font-semibold text-slate-700 block">ෆයිල් එකක් මෙහි Drag කරන්න හෝ ක්ලික් කරන්න</span>
-                <span class="text-xs text-slate-400 mt-1 block">ඕනෑම ෆෝමැට් එකක ෆයිල් යවිය හැක</span>
+                <span class="text-xs text-slate-400 mt-1 block">වීඩියෝ, ඇප්ස්, ෆොටෝ ඕනෑම එකක් අතිවේගයෙන්</span>
                 <input type="file" id="file-input" onchange="handleFileSelect(this)" class="absolute inset-0 opacity-0 cursor-pointer">
             </div>
             
             <div id="selected-file-box" class="hidden space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
                 <div id="file-name-display" class="font-bold text-slate-800 text-sm break-all"></div>
                 <button id="send-action-btn" onclick="startSyncedUpload()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition-all">
-                    අතිවේගයෙන් යවන්න 🚀
+                    ටර්බෝ වේගයෙන් යවන්න 🚀
                 </button>
                 <button onclick="resetFileSelection()" class="w-full py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-xl text-sm transition-all">
                     වෙනත් ෆයිල් එකක් තෝරන්න
@@ -149,7 +149,7 @@
 </div>
 
 <script>
-    // Initialize PeerJS
+    // Initialize PeerJS with high throughput configurations
     const peer = new Peer({
         config: {
             'iceServers': [
@@ -162,14 +162,17 @@
     let conn = null;
     let html5QrcodeScanner = null;
     let isPeerReady = false;
-    const CHUNK_SIZE = 65536; // 64KB optimal chunk size for WebRTC stability & speed
+    
+    // INCREASED CHUNK SIZE TO 512KB FOR MAXIMUM TURBO SPEED OVER LOCAL Wi-Fi
+    const CHUNK_SIZE = 524288; 
     let currentFile = null;
     let currentOffset = 0;
     
     // Speed & Progress tracking metrics
     let startTime = 0;
-    let lastChunkTime = 0;
     let isCancelled = false;
+    let chunksPipelineCount = 0;
+    const PIPELINE_BATCH = 8; // Send multiple chunks in quick succession before waiting for individual full round-trip ack
 
     // Keep screen active during transfer
     async function keepScreenAwake() {
@@ -211,13 +214,20 @@
 
         peer.on('connection', (connection) => {
             conn = connection;
+            // Optimize DataChannel buffer thresholds if available for speed
+            try {
+                if (conn.dataChannel) {
+                    conn.dataChannel.bufferedAmountLowThreshold = 65536;
+                }
+            } catch(e){}
+
             conn.on('open', () => {
                 document.getElementById('send-status').classList.add('hidden');
                 document.getElementById('file-transfer-area').classList.remove('hidden');
             });
             conn.on('data', (msg) => {
                 if (msg.type === 'ack' && !isCancelled) {
-                    sendNextChunk();
+                    sendNextChunkBatch();
                 } else if (msg.type === 'cancel') {
                     handleRemoteCancel();
                 }
@@ -260,7 +270,6 @@
         
         currentOffset = 0;
         startTime = Date.now();
-        lastChunkTime = startTime;
 
         conn.send({
             type: 'metadata',
@@ -270,10 +279,13 @@
         });
     }
 
-    function sendNextChunk() {
+    function sendNextChunkBatch() {
         if (!currentFile || isCancelled) return;
 
-        if (currentOffset < currentFile.size) {
+        // Send a batch of chunks concurrently for Turbo Speed
+        for (let i = 0; i < PIPELINE_BATCH; i++) {
+            if (currentOffset >= currentFile.size) break;
+
             const slice = currentFile.slice(currentOffset, currentOffset + CHUNK_SIZE);
             const reader = new FileReader();
             
@@ -291,20 +303,22 @@
 
                     const percent = Math.min(100, Math.round((currentOffset / currentFile.size) * 100));
                     
-                    // Update UI elements
+                    // Update UI elements smoothly
                     document.getElementById('send-progress-bar').style.width = percent + '%';
                     document.getElementById('send-percent-label').innerText = percent + '%';
                     document.getElementById('send-stats-label').innerText = `${formatBytes(currentOffset)} / ${formatBytes(currentFile.size)}`;
                     document.getElementById('send-speed-label').innerText = `වේගය: ${formatBytes(speed)}/s`;
                     document.getElementById('send-eta-label').innerText = `ඉතිරි කාලය: ${formatTime(etaSec)}`;
+
+                    if (currentOffset >= currentFile.size) {
+                        conn.send({ type: 'end' });
+                        showCustomAlert("✅ ටර්බෝ වේගයෙන් ෆයිල් එක සාර්ථකව යවා අවසන් විය!");
+                    }
                 } catch(err) {
                     showCustomAlert("ෆයිල් යැවීමේ දෝෂයක්: " + err.message);
                 }
             };
             reader.readAsArrayBuffer(slice);
-        } else {
-            conn.send({ type: 'end' });
-            showCustomAlert("✅ ෆයිල් එක සාර්ථකව යවා අවසන් විය!");
         }
     }
 
@@ -330,7 +344,7 @@
             html5QrcodeScanner.stop().catch(() => {});
         }
         document.getElementById('reader').classList.add('hidden');
-        document.getElementById('receive-status').innerText = "ਸੰਬੰධ වෙමින් පවතී... ⏳";
+        document.getElementById('receive-status').innerText = "සම්බන්ධ වෙමින් පවතී... ⏳";
         
         if (isPeerReady) connectToPeer(decodedText);
         else peer.on('open', () => connectToPeer(decodedText));
@@ -345,7 +359,7 @@
         conn = peer.connect(targetId, { reliable: true });
 
         conn.on('open', () => {
-            document.getElementById('receive-status').innerText = "🎉 සාර්ථකව සම්බන්ධ විය! ෆයිල් ලැබෙන තෙක් රැඳී සිටින්න...";
+            document.getElementById('receive-status').innerText = "🎉 සාර්ථකව සම්බන්ධ විය! (Turbo Link Active)";
             document.getElementById('receive-status').className = "p-3 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-semibold text-center border border-emerald-100";
         });
 
@@ -379,6 +393,7 @@
                 document.getElementById('receive-eta-label').innerText = `ඉතිරි කාලය: ${formatTime(etaSec)}`;
                 document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${percent}%`;
 
+                // Send ack back to pull next turbo batch
                 conn.send({ type: 'ack' });
             } 
             else if (msg.type === 'end') {
