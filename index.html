@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 HyperDrop Pro - Cancellable & Secure</title>
+    <title>🚀 HyperDrop Ultra - High Speed File Share</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -185,7 +185,7 @@
             color: white;
             font-size: 13px;
             font-weight: 700;
-            transition: width 0.08s linear;
+            transition: width 0.05s linear;
         }
         .progress-bar.receive {
             background: linear-gradient(90deg, #059669, #10b981, #34d399);
@@ -196,56 +196,17 @@
             0% { background-position: 100% 0%; }
             100% { background-position: -100% 0%; }
         }
-
-        .chat-box {
-            display: flex;
-            gap: 8px;
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid rgba(255,255,255,0.08);
-        }
-        .chat-box input {
-            flex: 1;
-            background: var(--surface);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 12px;
-            padding: 10px 14px;
-            color: white;
-            font-size: 13.5px;
-            outline: none;
-        }
-        .chat-box input:focus { border-color: var(--primary); }
-        .chat-box button {
-            width: auto;
-            margin: 0;
-            padding: 10px 16px;
-            font-size: 13.5px;
-        }
-        .received-text-box {
-            background: rgba(59, 130, 246, 0.12);
-            border: 1px solid rgba(59, 130, 246, 0.3);
-            padding: 10px;
-            border-radius: 12px;
-            margin-top: 10px;
-            font-size: 13px;
-            text-align: left;
-            word-break: break-all;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-        }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <div class="badge">⚡ 4-CHANNEL HYPER-ENGINE</div>
-    <h2>HyperDrop Pro</h2>
+    <div class="badge">⚡ ULTRA SPEED ENGINE</div>
+    <h2>HyperDrop Ultra</h2>
     
     <!-- ප්‍රධාන මෙනුව -->
     <div id="menu">
-        <p>ඕනෑම අවස්ථාවක නවතා දැමීමේ හැකියාව (Cancellable) සහිත අතිවේගී Wi-Fi Share ක්‍රමය.</p>
+        <p>Wi-Fi හෝ Hotspot හරහා අතිශය වේගයෙන් ෆයිල් හුවමාරු කරන්න.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -260,13 +221,13 @@
         
         <div id="file-transfer-area" class="hidden">
             <div class="status-box" style="background: rgba(16, 185, 129, 0.12); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.25);">
-                ✅ P2P සම්බන්ධතාවය සක්‍රීයයි!
+                ✅ අතිවේගී සම්බන්ධතාවය සක්‍රීයයි!
             </div>
             
             <div class="file-drop-area" id="drop-area">
                 <div style="font-size: 32px; margin-bottom: 6px;">📂</div>
                 <span style="font-weight: 600; font-size: 14.5px;">ෆයිල් තෝරන්න හෝ මෙහි අතහරින්න</span><br>
-                <small style="color: var(--muted);">ෆයිල් කිහිපයක් එකවර තෝරාගත හැක</small>
+                <small style="color: var(--muted);">ඕනෑම ප්‍රමාණයක ෆයිල් කිහිපයක් එකවර තෝරන්න</small>
                 <input type="file" id="file-input" multiple onchange="handleFileSelect(this)">
             </div>
             
@@ -294,15 +255,8 @@
                         <div class="stat-label">නාලිකා</div>
                     </div>
                 </div>
-                <!-- යැවීම අතරතුර Cancel කිරීමට බොත්තමක් -->
                 <button class="cancel-btn" style="margin-top: 15px;" onclick="cancelActiveTransfer('sender')">🛑 යැවීම නවත්වන්න (Cancel)</button>
             </div>
-
-            <div class="chat-box">
-                <input type="text" id="sender-text-input" placeholder="පණිවිඩයක් හෝ Link එකක් යවන්න...">
-                <button class="send-btn" onclick="sendTextMessage('sender')">යවන්න</button>
-            </div>
-            <div id="sender-received-text" class="received-text-box hidden"></div>
         </div>
         <button class="back-btn" onclick="location.reload()">🔙 ආපසු යන්න</button>
     </div>
@@ -333,16 +287,7 @@
                     <div class="stat-label">ඉතිරි කාලය</div>
                 </div>
             </div>
-            <!-- ලැබීම අතරතුර Cancel කිරීමට බොත්තමක් -->
             <button class="cancel-btn" style="margin-top: 15px;" onclick="cancelActiveTransfer('receiver')">🛑 ලැබීම නවත්වන්න (Cancel & Delete)</button>
-        </div>
-
-        <div id="receiver-chat-area" class="hidden">
-            <div class="chat-box">
-                <input type="text" id="receiver-text-input" placeholder="පණිවිඩයක් හෝ Link එකක් යවන්න...">
-                <button class="receive-btn" onclick="sendTextMessage('receiver')">යවන්න</button>
-            </div>
-            <div id="receiver-received-text" class="received-text-box hidden"></div>
         </div>
         <button class="back-btn" onclick="location.reload()">🔙 ආපසු යන්න</button>
     </div>
@@ -359,8 +304,8 @@
     });
 
     const NUM_CHANNELS = 4;
-    const CHUNK_SIZE = 65536;
-    const MAX_BUFFER_PER_CHANNEL = 2 * 1024 * 1024;
+    const CHUNK_SIZE = 65536; // 64KB optimal chunks
+    const MAX_BUFFER_PER_CHANNEL = 4 * 1024 * 1024; // 4MB buffer per channel for maximum throughput
 
     let controlConn = null;
     let dataConnections = [];
@@ -426,7 +371,6 @@
             if (conn.label === 'control') {
                 controlConn = conn;
                 controlConn.on('data', (msg) => {
-                    if (msg.type === 'text') displayReceivedText('sender', msg.text);
                     if (msg.type === 'cancel-transfer') handleRemoteCancel('sender');
                 });
                 controlConn.on('close', () => { alert("උපාංගය විසන්ධි විය!"); location.reload(); });
@@ -551,7 +495,7 @@
                                         if (!activeTransferController.cancelled) controlConn.send({ type: 'end' });
                                         resolve();
                                     }
-                                }, 40);
+                                }, 20);
                             }
                         });
                     }
@@ -559,7 +503,7 @@
                 }
 
                 if (anyChannelActive && !activeTransferController.cancelled) {
-                    setTimeout(pumpChannels, 5);
+                    setTimeout(pumpChannels, 2); // Ultra-fast loop interval
                 } else if (!anyChannelActive && bytesSent >= file.size) {
                     resolve();
                 }
@@ -576,7 +520,7 @@
         pBar.innerText = `(${fileNum}/${totalFiles}) ${percent}%`;
 
         const elapsed = (performance.now() - startTime) / 1000;
-        if (elapsed > 0.15) {
+        if (elapsed > 0.1) {
             const speedBps = sentBytes / elapsed;
             const speedMBs = (speedBps / (1024 * 1024)).toFixed(2);
             document.getElementById('send-speed').innerText = `${speedMBs} MB/s`;
@@ -595,7 +539,7 @@
         html5QrcodeScanner = new Html5Qrcode("reader");
         html5QrcodeScanner.start(
             { facingMode: "environment" }, 
-            { fps: 20, qrbox: { width: 230, height: 230 } }, 
+            { fps: 25, qrbox: { width: 230, height: 230 } }, 
             onScanSuccess
         )
         .then(() => { document.getElementById('receive-status').innerText = "කැමරාව QR කේතය වෙත යොමු කරන්න 📷"; })
@@ -604,7 +548,7 @@
 
     function onScanSuccess(decodedText) {
         html5QrcodeScanner.stop().then(() => document.getElementById('scanner-container').classList.add('hidden'));
-        document.getElementById('receive-status').innerText = "සම්බන්ධතාවය ගොඩනගමින් පවතී... ⏳";
+        document.getElementById('receive-status').innerText = "අතිවේගී සම්බන්ධතාවය ගොඩනගමින් පවතී... ⏳";
         
         if (isPeerReady) connectToPeer(decodedText);
         else peer.on('open', () => connectToPeer(decodedText));
@@ -629,7 +573,6 @@
                         statusBox.innerText = "🎉 සම්බන්ධ විය! ෆයිල් ලැබෙන තෙක් රැඳී සිටී...";
                         statusBox.style.background = "rgba(16, 185, 129, 0.12)";
                         statusBox.style.color = "#6ee7b7";
-                        document.getElementById('receiver-chat-area').classList.remove('hidden');
                     }
                 });
                 dConn.on('data', handleIncomingPacket);
@@ -650,9 +593,6 @@
             } 
             else if (msg.type === 'end') {
                 assembleAndDownloadFile();
-            }
-            else if (msg.type === 'text') {
-                displayReceivedText('receiver', msg.text);
             }
             else if (msg.type === 'cancel-transfer') {
                 handleRemoteCancel('receiver');
@@ -678,7 +618,7 @@
         pBar.innerText = `${percent}%`;
 
         const elapsed = (performance.now() - receiveStartTime) / 1000;
-        if (elapsed > 0.15) {
+        if (elapsed > 0.1) {
             const speedBps = receivedBytes / elapsed;
             const speedMBs = (speedBps / (1024 * 1024)).toFixed(2);
             document.getElementById('receive-speed').innerText = `${speedMBs} MB/s`;
@@ -702,7 +642,6 @@
         a.click();
         document.body.removeChild(a);
         
-        // Clear memory
         chunkStorage = [];
         setTimeout(() => URL.revokeObjectURL(url), 10000);
 
@@ -712,11 +651,10 @@
 
     // ================= CANCEL & CLEANUP ENGINE =================
     function cancelActiveTransfer(role) {
-        // 1. Notify peer to cancel
         if (controlConn && controlConn.open) {
             controlConn.send({ type: 'cancel-transfer' });
         }
-        executeCleanup(role, "🛑 ඔබ විසින් ෆයිල් හුවමාරුව අවලංගු (Cancel) කරන ලදී.");
+        executeCleanup(role, "🛑 හුවමාරුව අවලංගු (Cancel) කරන ලදී.");
     }
 
     function handleRemoteCancel(role) {
@@ -724,10 +662,7 @@
     }
 
     function executeCleanup(role, message) {
-        // Stop active sending/receiving loops
         activeTransferController.cancelled = true;
-
-        // Wipe all temporary chunks from RAM to clear storage completely
         chunkStorage = [];
         fileQueue = [];
         incomingInfo = {};
@@ -745,26 +680,6 @@
         }
 
         alert(message);
-    }
-
-    // ================= CHAT / TEXT SHARE =================
-    function sendTextMessage(role) {
-        const input = document.getElementById(`${role}-text-input`);
-        const text = input.value.trim();
-        if (!text || !controlConn) return;
-
-        controlConn.send({ type: 'text', text: text });
-        input.value = "";
-    }
-
-    function displayReceivedText(role, text) {
-        const box = document.getElementById(`${role}-received-text`);
-        box.classList.remove('hidden');
-        box.innerHTML = `
-            <span>💬 ${text}</span>
-            <button onclick="navigator.clipboard.writeText('${text.replace(/'/g, "\\'")}'); this.innerText='Copied!'" 
-                    style="width:auto; padding:5px 10px; margin:0; font-size:11px; background:#2563eb; color:white;">Copy</button>
-        `;
     }
 </script>
 
