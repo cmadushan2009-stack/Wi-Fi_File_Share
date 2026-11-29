@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 HyperDrop Ultra - High Speed File Share</title>
+    <title>🚀 HyperDrop Ultra - Balanced & Fast</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -304,8 +304,8 @@
     });
 
     const NUM_CHANNELS = 4;
-    const CHUNK_SIZE = 65536; // 64KB optimal chunks
-    const MAX_BUFFER_PER_CHANNEL = 4 * 1024 * 1024; // 4MB buffer per channel for maximum throughput
+    const CHUNK_SIZE = 65536; // 64KB
+    const MAX_BUFFER_PER_CHANNEL = 4 * 1024 * 1024; // 4MB Buffer
 
     let controlConn = null;
     let dataConnections = [];
@@ -503,7 +503,7 @@
                 }
 
                 if (anyChannelActive && !activeTransferController.cancelled) {
-                    setTimeout(pumpChannels, 2); // Ultra-fast loop interval
+                    setTimeout(pumpChannels, 2);
                 } else if (!anyChannelActive && bytesSent >= file.size) {
                     resolve();
                 }
@@ -609,8 +609,10 @@
         const chunkIndex = new DataView(buffer).getUint32(0, true);
         const payload = buffer.slice(4);
 
-        chunkStorage[chunkIndex] = payload;
-        receivedBytes += payload.byteLength;
+        if (!chunkStorage[chunkIndex]) {
+            chunkStorage[chunkIndex] = payload;
+            receivedBytes += payload.byteLength;
+        }
 
         const percent = Math.min(100, Math.round((receivedBytes / incomingInfo.filesize) * 100));
         const pBar = document.getElementById('receive-progress-bar');
