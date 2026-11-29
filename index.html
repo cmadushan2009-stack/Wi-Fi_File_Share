@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share with QR Scanner</title>
-    <!-- Libraries: PeerJS, QRCode, සහ HTML5-QRCode Scanner -->
+    <title>Wi-Fi File Share Pro</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -12,7 +11,7 @@
     <style>
         body { font-family: sans-serif; text-align: center; background: #eef2f5; padding: 15px; margin: 0; }
         .container { max-width: 420px; margin: 20px auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
-        button { width: 100%; padding: 15px; margin: 10px 0; font-size: 16px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button { width: 100%; padding: 15px; margin: 10px 0; font-size: 16px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; }
         .send-btn { background: #0066ff; color: white; }
         .receive-btn { background: #00b341; color: white; }
         .back-btn { background: #6c757d; color: white; padding: 10px; font-size: 14px; }
@@ -20,7 +19,7 @@
         #qrcode { margin: 20px auto; display: flex; justify-content: center; padding: 10px; background: white; border: 1px solid #ddd; border-radius: 10px; width: fit-content; }
         #reader { width: 100%; border-radius: 10px; overflow: hidden; margin: 15px 0; }
         input[type="file"] { width: 90%; padding: 12px; margin: 10px 0; border: 2px dashed #0066ff; border-radius: 8px; background: #f8faff; }
-        .status-box { padding: 10px; background: #e9ecef; border-radius: 8px; margin-top: 10px; font-weight: bold; color: #333; }
+        .status-box { padding: 12px; background: #e9ecef; border-radius: 8px; margin-top: 10px; font-weight: bold; color: #333; font-size: 14px; }
     </style>
 </head>
 <body>
@@ -30,7 +29,7 @@
     
     <!-- ප්‍රධාන මෙනුව -->
     <div id="menu">
-        <p style="color: #666;">ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කරන්න.</p>
+        <p style="color: #666; font-size: 14px;">සම්බන්ධ වීම සඳහා ෆෝන් දෙකේම අන්තර්ජාලය (Internet) ක්‍රියාත්මක කර තබන්න.</p>
         <button class="send-btn" onclick="startSend()">📤 1. Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 2. Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -39,7 +38,7 @@
     <div id="send-section" class="hidden">
         <h3>අනෙක් ෆෝන් එකෙන් මෙය Scan කරන්න</h3>
         <div id="qrcode"></div>
-        <div class="status-box" id="send-status">සම්බන්ධතාවය සකසමින් පවතී...</div>
+        <div class="status-box" id="send-status">සර්වර් එකට සම්බන්ධ වෙමින් පවතී...</div>
         
         <div id="file-transfer-area" class="hidden">
             <hr>
@@ -49,27 +48,45 @@
         <button class="back-btn" onclick="location.reload()">ආපසු යන්න (Back)</button>
     </div>
 
-    <!-- Receive කොටස (කැමරාව සහිතව) -->
+    <!-- Receive කොටස -->
     <div id="receive-section" class="hidden">
         <h3>Send ෆෝන් එකේ QR එක Scan කරන්න</h3>
-        <!-- කැමරාව පෙන්වන කොටස -->
         <div id="reader"></div>
-        <div class="status-box" id="receive-status">කැමරාව සූදානම් වෙමින් පවතී...</div>
+        <div class="status-box" id="receive-status">සර්වර් එකට සම්බන්ධ වෙමින් පවතී...</div>
         <button class="back-btn" onclick="location.reload()">ආපසු යන්න (Back)</button>
     </div>
 </div>
 
 <script>
-    let peer = new Peer();
+    // Google STUN Servers සමඟ PeerJS සැකසීම (ඉක්මනින් Connect වීමට)
+    const peer = new Peer({
+        config: {
+            'iceServers': [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+        }
+    });
+
     let conn;
     let html5QrcodeScanner;
+    let isPeerReady = false;
+
+    peer.on('open', (id) => {
+        isPeerReady = true;
+        console.log("My ID:", id);
+    });
+
+    peer.on('error', (err) => {
+        alert("දෝෂයක් ඇතිවිය (Error): " + err.type);
+    });
 
     // 1. SEND ක්‍රියාවලිය
     function startSend() {
         document.getElementById('menu').classList.add('hidden');
         document.getElementById('send-section').classList.remove('hidden');
 
-        if (peer.id) {
+        if (isPeerReady) {
             setupSender(peer.id);
         } else {
             peer.on('open', (id) => setupSender(id));
@@ -77,8 +94,8 @@
     }
 
     function setupSender(id) {
-        document.getElementById('send-status').innerText = "අනෙක් ෆෝන් එක Scan කරන තෙක් රැඳී සිටී...";
-        // ID එක පමණක් QR එකට දැමීම (වේගවත් ස්කෑන් කිරීම සඳහා)
+        document.getElementById('send-status').innerText = "✅ QR කේතය සූදානම්! අනෙක් ෆෝන් එකෙන් Scan කරන්න.";
+        document.getElementById('qrcode').innerHTML = ""; // පරණ QR ඇත්නම් ඉවත් කිරීම
         new QRCode(document.getElementById("qrcode"), {
             text: id,
             width: 200,
@@ -87,10 +104,12 @@
 
         peer.on('connection', (connection) => {
             conn = connection;
-            document.getElementById('send-status').innerText = "✅ සම්බන්ධ විය! දැන් ෆයිල් තෝරා යවන්න.";
-            document.getElementById('send-status').style.background = "#d4edda";
-            document.getElementById('send-status').style.color = "#155724";
-            document.getElementById('file-transfer-area').classList.remove('hidden');
+            conn.on('open', () => {
+                document.getElementById('send-status').innerText = "🎉 සම්බන්ධ විය! දැන් ෆයිල් තෝරා යවන්න.";
+                document.getElementById('send-status').style.background = "#d4edda";
+                document.getElementById('send-status').style.color = "#155724";
+                document.getElementById('file-transfer-area').classList.remove('hidden');
+            });
         });
     }
 
@@ -101,6 +120,7 @@
 
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
+            document.getElementById('send-status').innerText = "යවමින් පවතී: " + file.name + "...";
             const reader = new FileReader();
             reader.onload = function(event) {
                 conn.send({
@@ -108,13 +128,13 @@
                     filename: file.name,
                     filetype: file.type
                 });
-                document.getElementById('send-status').innerText = "✅ යවන ලදී: " + file.name;
+                document.getElementById('send-status').innerText = "✅ සාර්ථකව යවන ලදී: " + file.name;
             };
             reader.readAsArrayBuffer(file);
         }
     }
 
-    // 2. RECEIVE ක්‍රියාවලිය (කැමරාව ඔන් කිරීම)
+    // 2. RECEIVE ක්‍රියාවලිය
     function startReceive() {
         document.getElementById('menu').classList.add('hidden');
         document.getElementById('receive-section').classList.remove('hidden');
@@ -122,37 +142,41 @@
         html5QrcodeScanner = new Html5Qrcode("reader");
         const config = { fps: 10, qrbox: { width: 220, height: 220 } };
 
-        // පසුපස කැමරාව (environment) ඔන් කිරීම
         html5QrcodeScanner.start({ facingMode: "environment" }, config, onScanSuccess)
         .then(() => {
             document.getElementById('receive-status').innerText = "කැමරාව QR කේතය වෙත යොමු කරන්න 📷";
         })
         .catch(err => {
-            document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක! (HTTPS අවශ්‍යයි හෝ Camera Permission දෙන්න)";
+            document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක! Camera Permission ලබා දෙන්න.";
             document.getElementById('receive-status').style.background = "#f8d7da";
-            console.error(err);
         });
     }
 
-    // QR එක ස්කෑන් වූ විගස ක්‍රියාත්මක වන කොටස
+    // QR එක ස්කෑන් වූ විගස
     function onScanSuccess(decodedText) {
-        // කැමරාව නතර කිරීම
         html5QrcodeScanner.stop().then(() => {
             document.getElementById('reader').classList.add('hidden');
         });
 
         document.getElementById('receive-status').innerText = "සම්බන්ධ වෙමින් පවතී... ⏳";
         
-        // Send ෆෝන් එකට සම්බන්ධ වීම
-        conn = peer.connect(decodedText);
+        // සර්වර් එකට සම්බන්ධ වී ඇත්නම් පමණක් Connect වීම
+        if (isPeerReady) {
+            connectToPeer(decodedText);
+        } else {
+            peer.on('open', () => connectToPeer(decodedText));
+        }
+    }
+
+    function connectToPeer(targetId) {
+        conn = peer.connect(targetId, { reliable: true });
 
         conn.on('open', () => {
-            document.getElementById('receive-status').innerText = "✅ සම්බන්ධ විය! ෆයිල් ලැබෙන තෙක් රැඳී සිටී...";
+            document.getElementById('receive-status').innerText = "🎉 සම්බන්ධ විය! ෆයිල් ලැබෙන තෙක් රැඳී සිටී...";
             document.getElementById('receive-status').style.background = "#d4edda";
             document.getElementById('receive-status').style.color = "#155724";
         });
 
-        // ෆයිල් එක ලැබුණු විට ස්වයංක්‍රීයව Download වීම
         conn.on('data', (data) => {
             const blob = new Blob([data.file], { type: data.filetype });
             const url = URL.createObjectURL(blob);
@@ -163,7 +187,7 @@
             a.click();
             document.body.removeChild(a);
             
-            document.getElementById('receive-status').innerText = "🎉 ෆයිල් එක ලැබුණා: " + data.filename;
+            document.getElementById('receive-status').innerText = "📥 ෆයිල් එක ලැබුණා: " + data.filename;
         });
     }
 </script>
