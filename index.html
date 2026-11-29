@@ -201,12 +201,12 @@
 <body>
 
 <div class="container">
-    <div class="badge">⚡ ULTRA SPEED ENGINE</div>
+    <div class="badge">⚡ 2-CHANNEL DUAL SPEED ENGINE</div>
     <h2>HyperDrop Ultra</h2>
     
     <!-- ප්‍රධාන මෙනුව -->
     <div id="menu">
-        <p>Wi-Fi හෝ Hotspot හරහා අතිශය වේගයෙන් ෆයිල් හුවමාරු කරන්න.</p>
+        <p>නාලිකා 2ක ප්‍රශස්ත මෙහෙයුම් හරහා වඩාත් ස්ථාවරව ෆයිල් හුවමාරු කරන්න.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -221,7 +221,7 @@
         
         <div id="file-transfer-area" class="hidden">
             <div class="status-box" style="background: rgba(16, 185, 129, 0.12); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.25);">
-                ✅ අතිවේගී සම්බන්ධතාවය සක්‍රීයයි!
+                ✅ ස්ථාවර ද්විත්ව නාලිකා සම්බන්ධතාවය සක්‍රීයයි!
             </div>
             
             <div class="file-drop-area" id="drop-area">
@@ -233,7 +233,7 @@
             
             <div id="selected-file-box" class="hidden">
                 <div class="file-info" id="file-name-display"></div>
-                <button class="send-btn" id="send-action-btn" onclick="startParallelQueue()">🚀 උපරිම වේගයෙන් යවන්න</button>
+                <button class="send-btn" id="send-action-btn" onclick="startParallelQueue()">🚀 ප්‍රශස්ත වේගයෙන් යවන්න</button>
                 <button class="cancel-btn" id="reset-btn" onclick="resetFileSelection()">❌ වෙනත් ෆයිල් තෝරන්න</button>
             </div>
 
@@ -251,7 +251,7 @@
                         <div class="stat-label">ඉතිරි කාලය</div>
                     </div>
                     <div class="stat-card">
-                        <div class="stat-val" id="send-channels">4x</div>
+                        <div class="stat-val" id="send-channels">2x</div>
                         <div class="stat-label">නාලිකා</div>
                     </div>
                 </div>
@@ -303,9 +303,10 @@
         }
     });
 
-    const NUM_CHANNELS = 4;
-    const CHUNK_SIZE = 65536; // 64KB optimal chunks
-    const MAX_BUFFER_PER_CHANNEL = 4 * 1024 * 1024; // 4MB buffer per channel for maximum throughput
+    // නාලිකා ගණන 2 කට සීමා කර ඇත (සම්බන්ධතා බර අඩු කර ක්‍රියාකාරීත්වය වැඩි කිරීමට)
+    const NUM_CHANNELS = 2;
+    const CHUNK_SIZE = 65536; // 64KB ප්‍රශස්ත කොටස්
+    const MAX_BUFFER_PER_CHANNEL = 8 * 1024 * 1024; // නාලිකාවකට 8MB දක්වා බෆර් කර වේගය ඉහළ නංවා ඇත
 
     let controlConn = null;
     let dataConnections = [];
@@ -503,7 +504,7 @@
                 }
 
                 if (anyChannelActive && !activeTransferController.cancelled) {
-                    setTimeout(pumpChannels, 2);
+                    setTimeout(pumpChannels, 1); // වේගවත් ලූප් කාල පරතරය
                 } else if (!anyChannelActive && bytesSent >= file.size) {
                     resolve();
                 }
@@ -635,7 +636,8 @@
         const completeBlob = new Blob(chunkStorage, { type: incomingInfo.filetype });
         const url = URL.createObjectURL(completeBlob);
         
-        const a = document.createElement('a');
+        D = document.createElement('a');
+        const a = D;
         a.href = url;
         a.download = incomingInfo.filename;
         document.body.appendChild(a);
@@ -669,7 +671,7 @@
         receivedBytes = 0;
 
         if (role === 'sender') {
-            document.getElementById('send-status').innerText, message;
+            document.getElementById('send-status').innerText = message;
             document.getElementById('send-progress-wrapper').classList.add('hidden');
             document.getElementById('send-action-btn').disabled = false;
             document.getElementById('reset-btn').classList.remove('hidden');
