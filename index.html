@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 HyperDrop Ultra - Stream Mode</title>
+    <title>🚀 HyperDrop Ultra - Anti-Lag Stream Engine</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -201,11 +201,11 @@
 <body>
 
 <div class="container">
-    <div class="badge">🚀 STREAMING CHUNK ENGINE</div>
+    <div class="badge">⚡ ANTI-LAG STREAM ENGINE</div>
     <h2>HyperDrop Ultra</h2>
     
     <div id="menu">
-        <p>විශාල ෆයිල් RAM එකට නොව, කොටස් ලෙස ස්ට්‍රීම් (Stream) කරමින් යවන පද්ධතිය.</p>
+        <p>ဖෝන් ලැග් වීම සම්පූර්ණයෙන්ම වළක්වාලන ලද ප්‍රශස්ත පද්ධතිය.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -225,13 +225,13 @@
             <div class="file-drop-area" id="drop-area">
                 <div style="font-size: 32px; margin-bottom: 6px;">📂</div>
                 <span style="font-weight: 600; font-size: 14.5px;">ෆයිල් තෝරන්න හෝ මෙහි අතහරින්න</span><br>
-                <small style="color: var(--muted);">මූවීස් වැනි විශාල ෆයිල් වුවද පහසුවෙන් යවන්න</small>
+                <small style="color: var(--muted);">විශාල මූවීස් වුවද කිසිදු ලැගීමකින් තොරව යවන්න</small>
                 <input type="file" id="file-input" multiple onchange="handleFileSelect(this)">
             </div>
             
             <div id="selected-file-box" class="hidden">
                 <div class="file-info" id="file-name-display"></div>
-                <button class="send-btn" id="send-action-btn" onclick="startQueue()">🚀 ස්ට්‍රීම් කරමින් යවන්න</button>
+                <button class="send-btn" id="send-action-btn" onclick="startQueue()">🚀 ලැග් නොවී යවන්න</button>
                 <button class="cancel-btn" id="reset-btn" onclick="resetFileSelection()">❌ වෙනත් ෆයිල් තෝරන්න</button>
             </div>
 
@@ -250,7 +250,7 @@
                     </div>
                     <div class="stat-card">
                         <div class="stat-val" id="send-channels">1x</div>
-                        <div class="stat-label">ස්ට්‍රීම් නාලිකාව</div>
+                        <div class="stat-label">නාලිකාව</div>
                     </div>
                 </div>
                 <button class="cancel-btn" style="margin-top: 15px;" onclick="cancelActiveTransfer('sender')">🛑 නවත්වන්න (Cancel)</button>
@@ -300,8 +300,9 @@
         }
     });
 
-    const CHUNK_SIZE = 65536; // 64KB ප්‍රශස්ත චන්ක් ප්‍රමාණය
-    const MAX_BUFFER_SIZE = 2 * 1024 * 1024; // 2MB බෆර් සීමාව (ෆෝන් මෙಮೊරිය ආරක්ෂා කිරීමට)
+    // ෆෝන් වල RAM එකට සහ CPU එකට පීඩනය අඩු කිරීමට ප්‍රශස්ත කළ අගයන්
+    const CHUNK_SIZE = 32768; // 32KB (දුරකථන සඳහා වඩාත් ස්ථාවරයි)
+    const MAX_BUFFER_SIZE = 1 * 1024 * 1024; // 1MB දැඩි බෆර් සීමාව
 
     let controlConn = null;
     let dataConn = null;
@@ -433,7 +434,7 @@
         resetFileSelection();
     }
 
-    // ස්ට්‍රීම් ආකාරයට ෆයිල් එක කොටස් කර යැවීම (RAM එකට බරක් නොවී)
+    // ෆෝන් ලැග් වීම වැළැක්වීමට මයික්‍රෝ-ඩෙලේ (Micro-delay) සහිත ස්ට්‍රීම් එන්ජුම
     function sendSingleFile(file, fileNum, totalFiles) {
         return new Promise((resolve) => {
             const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
@@ -459,14 +460,15 @@
                     return;
                 }
 
-                while (nextChunkIndex < totalChunks && dc.bufferedAmount < MAX_BUFFER_SIZE) {
+                let batchCount = 0;
+                // එක වාරයකට පැකට් 4ක් පමණක් යවා ප්‍රොසෙසරයට විවේකයක් දෙයි
+                while (nextChunkIndex < totalChunks && dc.bufferedAmount < MAX_BUFFER_SIZE && batchCount < 4) {
                     if (activeTransferController.cancelled) break;
                     const currentIdx = nextChunkIndex++;
                     const start = currentIdx * CHUNK_SIZE;
                     const end = Math.min(start + CHUNK_SIZE, file.size);
                     const slice = file.slice(start, end);
 
-                    // එකවර සම්පූර්ණ ෆයිල් එක නොගෙන, අවශ්‍ය කොටස (Chunk) පමණක් ArrayBuffer බවට හරවයි
                     slice.arrayBuffer().then(buffer => {
                         if (activeTransferController.cancelled) return;
                         const packet = new ArrayBuffer(4 + buffer.byteLength);
@@ -487,10 +489,12 @@
                             }, 5);
                         }
                     });
+                    batchCount++;
                 }
 
                 if (nextChunkIndex < totalChunks && !activeTransferController.cancelled) {
-                    setTimeout(pumpData, 2); // දුරකථන ප්‍රොසෙසරයට ඉඩ දෙමින් ස්ට්‍රීම් කිරීම
+                    // ෆෝන් එක හැංගී යාම (Freezing) වැළැක්වීමට මිලි තත්පර 4ක විවේකයක්
+                    setTimeout(pumpData, 4);
                 }
             }
 
