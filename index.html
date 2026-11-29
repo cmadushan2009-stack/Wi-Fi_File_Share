@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share Sync</title>
+    <title>Wi-Fi File Share Max Speed</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -28,10 +28,10 @@
 <body>
 
 <div class="container">
-    <h2>⚡ Wi-Fi File Share</h2>
+    <h2>⚡ Wi-Fi File Share Max</h2>
     
     <div id="menu">
-        <p style="color: #666; font-size: 14px;">ෆෝන් සහ ලැප්ටොප් අතර හිරවීමකින් තොරව ෆයිල් යවන්න.</p>
+        <p style="color: #666; font-size: 14px;">උපරිම වේගයෙන් සහ ස්ථාවරව ෆයිල් මාරු කිරීම සඳහා සකසා ඇත.</p>
         <button class="send-btn" onclick="startSend()">📤 1. Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 2. Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -46,7 +46,7 @@
             <hr>
             <p style="color: #00b341; font-weight: bold;">සාර්ථකව සම්බන්ධ විය!</p>
             <input type="file" id="file-input">
-            <button class="send-btn" id="send-action-btn" onclick="startSyncedUpload()">ෆයිල් එක යවන්න 🚀</button>
+            <button class="send-btn" id="send-action-btn" onclick="startSyncedUpload()">අතිවේගයෙන් යවන්න 🚀</button>
             <div class="progress-container hidden" id="send-progress-box">
                 <div class="progress-bar" id="send-progress-bar">0%</div>
             </div>
@@ -80,8 +80,8 @@
     let html5QrcodeScanner;
     let isPeerReady = false;
     
-    // ෆෝන් වලට හිර නොවී දරාගත හැකි ප්‍රශස්ත ප්‍රමාණය: 256KB
-    const CHUNK_SIZE = 262144; 
+    // වේගය වැඩි කිරීමට 512KB (524288 bytes) ප්‍රමාණයට සකසා ඇත
+    const CHUNK_SIZE = 524288; 
     let currentFile = null;
     let currentOffset = 0;
 
@@ -117,7 +117,6 @@
                 document.getElementById('file-transfer-area').classList.remove('hidden');
             });
 
-            // ෆෝන් එකෙන් "ඊළඟ කෑල්ල එවන්න (ACK)" කියා පණිවිඩය ආ විට ඊළඟ කොටස යැවීම
             conn.on('data', (msg) => {
                 if (msg.type === 'ack') {
                     sendNextChunk();
@@ -135,7 +134,6 @@
         document.getElementById('send-progress-box').classList.remove('hidden');
         currentOffset = 0;
 
-        // මුලින්ම ෆයිල් විස්තර යැවීම
         conn.send({
             type: 'metadata',
             filename: currentFile.name,
@@ -165,7 +163,6 @@
             };
             reader.readAsArrayBuffer(slice);
         } else {
-            // සියල්ල අවසන් වූ පසු
             conn.send({ type: 'end' });
             alert("✅ ෆයිල් එක සම්පූර්ණයෙන්ම ෆෝන් එකට ලැබී අවසන්!");
             document.getElementById('send-action-btn').disabled = false;
@@ -216,8 +213,6 @@
                 receivedSize = 0;
                 document.getElementById('receive-progress-box').classList.remove('hidden');
                 document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${msg.filename}...`;
-                
-                // පළමු කොටස එවන්න කියා Sender ට දැන්වීම
                 conn.send({ type: 'ack' });
             } 
             else if (msg.type === 'chunk') {
@@ -230,7 +225,6 @@
                 pBar.innerText = percent + '%';
                 document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${percent}%`;
 
-                // මේ කොටස හරියටම ලැබුණා, ඊළඟ එක එවන්න කියා Sender ට දැන්වීම
                 conn.send({ type: 'ack' });
             } 
             else if (msg.type === 'end') {
