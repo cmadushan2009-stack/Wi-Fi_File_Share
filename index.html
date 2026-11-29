@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share Turbo (Chunked)</title>
+    <title>Wi-Fi File Share Ultra Turbo</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -21,24 +21,21 @@
         input[type="file"] { width: 90%; padding: 12px; margin: 10px 0; border: 2px dashed #0066ff; border-radius: 8px; background: #f8faff; }
         .status-box { padding: 12px; background: #e9ecef; border-radius: 8px; margin-top: 10px; font-weight: bold; color: #333; font-size: 14px; }
         
-        /* Progress Bar Style */
         .progress-container { width: 100%; background-color: #ddd; border-radius: 8px; margin-top: 15px; overflow: hidden; height: 22px; }
-        .progress-bar { width: 0%; height: 100%; background-color: #0066ff; text-align: center; line-height: 22px; color: white; font-size: 12px; font-weight: bold; transition: width 0.1s; }
+        .progress-bar { width: 0%; height: 100%; background-color: #0066ff; text-align: center; line-height: 22px; color: white; font-size: 12px; font-weight: bold; transition: width 0.05s; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h2>⚡ Wi-Fi Share Turbo</h2>
+    <h2>🚀 Wi-Fi Share Ultra</h2>
     
-    <!-- ප්‍රධාන මෙනුව -->
     <div id="menu">
-        <p style="color: #666; font-size: 14px;">1GB+ විශාල ෆයිල්ස් වේගයෙන් යැවීම සඳහා සකසා ඇත.</p>
+        <p style="color: #666; font-size: 14px;">උපරිම වේගයෙන් සහ ස්ථාවරව 1GB+ ෆයිල්ස් යැවීම සඳහා සකසා ඇත.</p>
         <button class="send-btn" onclick="startSend()">📤 1. Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 2. Receive (ෆයිල් ලබාගන්න)</button>
     </div>
 
-    <!-- Send කොටස -->
     <div id="send-section" class="hidden">
         <h3>අනෙක් ෆෝන් එකෙන් මෙය Scan කරන්න</h3>
         <div id="qrcode"></div>
@@ -47,7 +44,7 @@
         <div id="file-transfer-area" class="hidden">
             <hr>
             <input type="file" id="file-input">
-            <button class="send-btn" id="send-action-btn" onclick="startChunkedUpload()">ෆයිල් එක යවන්න 🚀</button>
+            <button class="send-btn" id="send-action-btn" onclick="startChunkedUpload()">අතිවේගයෙන් යවන්න ⚡</button>
             <div class="progress-container hidden" id="send-progress-box">
                 <div class="progress-bar" id="send-progress-bar">0%</div>
             </div>
@@ -55,7 +52,6 @@
         <button class="back-btn" onclick="location.reload()">ආපසු යන්න (Back)</button>
     </div>
 
-    <!-- Receive කොටස -->
     <div id="receive-section" class="hidden">
         <h3>Send ෆෝන් එකේ QR එක Scan කරන්න</h3>
         <div id="reader"></div>
@@ -63,7 +59,7 @@
         <div class="progress-container hidden" id="receive-progress-box">
             <div class="progress-bar" id="receive-progress-bar" style="background-color: #00b341;">0%</div>
         </div>
-        <button class="back-btn" onclick="location.reload()">ආපසු යන්න (Back)</button>
+        <button class="back-btn" onclick="location.reload()">ආపසු යන්න (Back)</button>
     </div>
 </div>
 
@@ -80,9 +76,10 @@
     let conn;
     let html5QrcodeScanner;
     let isPeerReady = false;
-    const CHUNK_SIZE = 65536; // 64KB බැගින් කෑලි වලට කැපීම (වේගවත්ම ප්‍රමාණය)
+    
+    // වේගය වැඩි කිරීමට 512KB (524288 bytes) ප්‍රමාණයට Chunk ප්‍රමාණය වැඩි කර ඇත
+    const CHUNK_SIZE = 524288; 
 
-    // තිරය නිවී යාම වැළැක්වීම (Screen Wake Lock)
     async function keepScreenAwake() {
         try {
             if ('wakeLock' in navigator) {
@@ -94,7 +91,6 @@
     peer.on('open', (id) => { isPeerReady = true; });
     peer.on('error', (err) => { alert("දෝෂයක් ඇතිවිය: " + err.type); });
 
-    // ================= 1. SEND ක්‍රියාවලිය =================
     function startSend() {
         keepScreenAwake();
         document.getElementById('menu').classList.add('hidden');
@@ -111,6 +107,9 @@
 
         peer.on('connection', (connection) => {
             conn = connection;
+            // 16MB දක්වා Buffer ඉඩ ලබාදී වේගය ස්ථාවර කර ඇත
+            conn.dataChannel.bufferedAmountLowThreshold = 1024 * 1024; 
+            
             conn.on('open', () => {
                 document.getElementById('send-status').innerText = "🎉 සම්බන්ධ විය! දැන් ෆයිල් එක තෝරන්න.";
                 document.getElementById('send-status').style.background = "#d4edda";
@@ -119,7 +118,6 @@
         });
     }
 
-    // ෆයිල් එක 64KB කෑලි වලට කපා වේගයෙන් යැවීම (Chunking Logic)
     function startChunkedUpload() {
         const fileInput = document.getElementById('file-input');
         const file = fileInput.files[0];
@@ -128,7 +126,6 @@
         document.getElementById('send-action-btn').disabled = true;
         document.getElementById('send-progress-box').classList.remove('hidden');
         
-        // 1. මුලින්ම ෆයිල් එකේ විස්තර (Metadata) යැවීම
         conn.send({
             type: 'metadata',
             filename: file.name,
@@ -138,12 +135,12 @@
 
         let offset = 0;
         const reader = new FileReader();
-        const dataChannel = conn.dataChannel; // WebRTC Direct Channel
+        const dataChannel = conn.dataChannel;
 
         reader.onload = function(e) {
-            // Buffer එක පිරී ඇත්නම් මදක් රැඳී සිටීම (No Connection වැළැක්වීමට)
-            if (dataChannel.bufferedAmount > 4 * 1024 * 1024) { // 4MB Limit
-                setTimeout(() => reader.onload(e), 20);
+            // Buffer එක 16MB ඉක්මවා ගියහොත් පමණක් ඉතා කෙුත් වේලාවක් නවතා යළි යවයි (Connection බිඳ වැටීම වැළැක්වීමට)
+            if (dataChannel.bufferedAmount > 16 * 1024 * 1024) {
+                setTimeout(() => reader.onload(e), 10);
                 return;
             }
 
@@ -154,19 +151,17 @@
 
             offset += e.target.result.byteLength;
             
-            // Progress Bar Update
             const percent = Math.min(100, Math.round((offset / file.size) * 100));
             const pBar = document.getElementById('send-progress-bar');
             pBar.style.width = percent + '%';
             pBar.innerText = percent + '%';
-            document.getElementById('send-status').innerText = `යවමින් පවතී: ${file.name} (${percent}%)`;
+            document.getElementById('send-status').innerText = `අතිවේගයෙන් යවමින් පවතී: ${percent}%`;
 
             if (offset < file.size) {
                 readNextChunk();
             } else {
-                // අවසන් වූ බව දැන්වීම
                 conn.send({ type: 'end' });
-                document.getElementById('send-status').innerText = "✅ සම්පූර්ණයෙන්ම යවන ලදී: " + file.name;
+                document.getElementById('send-status').innerText = "✅ සාර්ථකව යවා අවසන් විය: " + file.name;
                 document.getElementById('send-action-btn').disabled = false;
             }
         };
@@ -176,22 +171,21 @@
             reader.readAsArrayBuffer(slice);
         }
 
-        readNextChunk(); // පළමු කොටස කියවීම ආරම්භ කිරීම
+        readNextChunk();
     }
 
-    // ================= 2. RECEIVE ක්‍රියාවලිය =================
     function startReceive() {
         keepScreenAwake();
         document.getElementById('menu').classList.add('hidden');
         document.getElementById('receive-section').classList.remove('hidden');
 
         html5QrcodeScanner = new Html5Qrcode("reader");
-        html5QrcodeScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 220, height: 220 } }, onScanSuccess)
+        html5QrcodeScanner.start({ facingMode: "environment" }, { fps: 15, qrbox: { width: 220, height: 220 } }, onScanSuccess)
         .then(() => {
             document.getElementById('receive-status').innerText = "කැමරාව QR කේතය වෙත යොමු කරන්න 📷";
         })
         .catch(err => {
-            document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක! Permission දෙන්න.";
+            document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක!";
         });
     }
 
@@ -203,7 +197,6 @@
         else peer.on('open', () => connectToPeer(decodedText));
     }
 
-    // ලැබෙන කොටස් එකතු කර ෆයිල් එක සෑදීම
     let incomingFileInfo = {};
     let receivedChunks = [];
     let receivedSize = 0;
@@ -218,7 +211,6 @@
 
         conn.on('data', (msg) => {
             if (msg.type === 'metadata') {
-                // අලුත් ෆයිල් එකක් පටන් ගැනීම
                 incomingFileInfo = msg;
                 receivedChunks = [];
                 receivedSize = 0;
@@ -226,7 +218,6 @@
                 document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${msg.filename}...`;
             } 
             else if (msg.type === 'chunk') {
-                // කොටස් එකතු කිරීම
                 receivedChunks.push(msg.data);
                 receivedSize += msg.data.byteLength;
 
@@ -234,11 +225,10 @@
                 const pBar = document.getElementById('receive-progress-bar');
                 pBar.style.width = percent + '%';
                 pBar.innerText = percent + '%';
-                document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${incomingFileInfo.filename} (${percent}%)`;
+                document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${percent}%`;
             } 
             else if (msg.type === 'end') {
-                // සියලු කොටස් එකතු කර Download කිරීම
-                document.getElementById('receive-status').innerText = "ෆයිල් එක සකසමින් පවතී... ⏳";
+                document.getElementById('receive-status').innerText = "ෆයිල් එක සුරකිමින් පවතී... ⏳";
                 const completeBlob = new Blob(receivedChunks, { type: incomingFileInfo.filetype });
                 const url = URL.createObjectURL(completeBlob);
                 
@@ -249,7 +239,6 @@
                 a.click();
                 document.body.removeChild(a);
                 
-                // Memory නිදහස් කිරීම
                 receivedChunks = [];
                 setTimeout(() => URL.revokeObjectURL(url), 10000);
                 document.getElementById('receive-status').innerText = "📥 සාර්ථකව ලැබුණා: " + incomingFileInfo.filename;
