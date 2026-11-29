@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 HyperDrop Ultra - Fixed Progress Engine</title>
+    <title>🚀 HyperDrop Ultra - Fixed Receiver Progress</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -201,11 +201,11 @@
 <body>
 
 <div class="container">
-    <div class="badge">⚡ PERFECT SYNC PROGRESS ENGINE</div>
+    <div class="badge">⚡ ACCURATE PROGRESS ENGINE</div>
     <h2>HyperDrop Ultra</h2>
     
     <div id="menu">
-        <p>ප්‍රගති ප්‍රතිශතය (% bar) නිරවද්‍යව සහ සමානව ක්‍රියාත්මක වන පද්ධතිය.</p>
+        <p>ලබන්නාගේ පැත්තේ ප්‍රගති බාර් එක (Progress Bar) නිවැරදිව ක්‍රියාත්මක වන පද්ධතිය.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -475,10 +475,6 @@
                         bytesSent += buffer.byteLength;
                         updateSenderUI(bytesSent, file.size, startTime, fileNum, totalFiles);
 
-                        // නිරවද්‍ය ප්‍රතිශතය සහ යැවූ බයිට් ප්‍රමාණය ලැබෙන පැත්තට යැවීම
-                        const percent = Math.min(100, Math.round((bytesSent / file.size) * 100));
-                        controlConn.send({ type: 'progress', percent: percent, sentBytes: bytesSent });
-
                         if (bytesSent >= file.size) {
                             const drainInterval = setInterval(() => {
                                 if (dc.bufferedAmount === 0 || activeTransferController.cancelled) {
@@ -569,13 +565,9 @@
                 document.getElementById('receive-status').innerText = 
                     `📥 ලැබෙමින් පවතී (${msg.fileNum}/${msg.totalFiles}): ${msg.filename}`;
             } 
-            else if (msg.type === 'progress') {
-                // යවන පැත්තෙන් ලැබෙන නියමිත ප්‍රතිශතය (percent) සහ සැබෑ බයිට් ප්‍රමාණය (sentBytes) UI එකට යොදයි
-                updateReceiverUI(msg.percent, msg.sentBytes);
-            }
             else if (msg.type === 'end') {
-                // අවසාන මොහොතේ 100% ක් හරියටම පෙන්වා ෆයිල් එක එකලස් කරයි
-                updateReceiverUI(100, incomingInfo.filesize);
+                // ෆයිල් එක සම්පූර්ණ වූ විට ගන්නා පැත්තේ බාර් එක හරියටම 100% ට පෙන්වයි
+                updateReceiverUI(incomingInfo.filesize);
                 assembleAndDownloadFile();
             }
             else if (msg.type === 'cancel-transfer') {
@@ -586,6 +578,7 @@
         controlConn.on('close', () => { alert("සම්බන්ධතාවය විසන්ධි විය!"); location.reload(); });
     }
 
+    // දත්ත ලැබෙන විට ගන්නා පැත්තේ ප්‍රගතිය (progress) සැබෑවටම ගණනය කර යාවත්කාලීන කරයි
     function handleIncomingPacket(packet) {
         if (!chunkStorage || chunkStorage.length === 0) return;
 
@@ -593,26 +586,31 @@
         const chunkIndex = new DataView(buffer).getUint32(0, true);
         const payload = buffer.slice(4);
 
-        chunkStorage[chunkIndex] = payload;
-        // receivedBytes මෙහි යාවත්කාලීන වේ
-        receivedBytes += payload.byteLength;
+        if (!chunkStorage[chunkIndex]) {
+            chunkStorage[chunkIndex] = payload;
+            receivedBytes += payload.byteLength;
+            updateReceiverUI(receivedBytes);
+        }
     }
 
-    function updateReceiverUI(percent, sentBytes) {
+    function updateReceiverUI(currentReceivedBytes) {
+        const totalSize = incomingInfo.filesize;
+        const percent = Math.min(100, Math.round((currentReceivedBytes / totalSize) * 100));
+        
         const pBar = document.getElementById('receive-progress-bar');
         pBar.style.width = percent + '%';
         pBar.innerText = `${percent}%`;
 
         const elapsed = (performance.now() - receiveStartTime) / 1000;
         if (elapsed > 0.05) {
-            const speedBps = sentBytes / elapsed;
+            const speedBps = currentReceivedBytes / elapsed;
             const speedMBs = (speedBps / (1024 * 1024)).toFixed(2);
             document.getElementById('receive-speed').innerText = `${speedMBs} MB/s`;
 
-            const eta = Math.ceil((incomingInfo.filesize - sentBytes) / speedBps);
+            const eta = Math.ceil((totalSize - currentReceivedBytes) / speedBps);
             document.getElementById('receive-eta').innerText = eta > 0 ? `${eta}s` : '0s';
         }
-        document.getElementById('receive-size-info').innerText = formatBytes(sentBytes);
+        document.getElementById('receive-size-info').innerText = formatBytes(currentReceivedBytes);
     }
 
     function assembleAndDownloadFile() {
