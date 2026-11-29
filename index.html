@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wi-Fi File Share</title>
+    <!-- PeerJS සහ QRCode Libraries -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #f4f4f9; padding: 20px; }
+        .container { max-width: 400px; margin: auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        button { width: 100%; padding: 15px; margin: 10px 0; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .send-btn { background: #007bff; color: white; }
+        .receive-btn { background: #28a745; color: white; }
+        .hidden { display: none; }
+        #qrcode { margin: 20px auto; display: flex; justify-content: center; }
+        input[type="text"], input[type="file"] { width: 90%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 6px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Wi-Fi File Share</h2>
+    
+    <!-- ප්‍රධාන මෙනුව -->
+    <div id="menu">
+        <button class="send-btn" onclick="startSend()">1. Send (ෆයිල් යවන්න)</button>
+        <button class="receive-btn" onclick="startReceive()">2. Receive (ෆයිල් ලබාගන්න)</button>
+    </div>
+
+    <!-- Send කොටස -->
+    <div id="send-section" class="hidden">
+        <h3>අනෙක් ෆෝන් එකෙන් මෙම QR එක Scan කරන්න</h3>
+        <div id="qrcode"></div>
+        <p>හෝ මෙම ID එක ඇතුළත් කරන්න: <b id="my-id">සකසමින් පවතී...</b></p>
+        
+        <div id="file-transfer-area" class="hidden">
+            <hr>
+            <p style="color: green;">සම්බන්ධ විය! දැන් ෆයිල් එක තෝරන්න:</p>
+            <input type="file" id="file-input">
+            <button class="send-btn" onclick="sendFile()">ෆයිල් එක යවන්න</button>
+        </div>
+    </div>
+
+    <!-- Receive කොටස -->
+    <div id="receive-section" class="hidden">
+        <h3>ෆයිල් ලබාගැනීම</h3>
+        <p>Send ෆෝන් එකේ ඇති QR කේතය ඔබේ කැමරාවෙන් Scan කරන්න. නැතහොත් පහතින් ID එක ලබා දෙන්න:</p>
+        <input type="text" id="peer-id-input" placeholder="Send ෆෝන් එකේ ID එක">
+        <button class="receive-btn" onclick="connectToSender()">සම්බන්ධ වන්න (Connect)</button>
+        <p id="receive-status"></p>
+    </div>
+</div>
+
+<script>
+    let peer = new Peer(); // අලුත් සම්බන්ධතාවයක් සාදයි
+    let conn;
+
+    // URL එකේ ID එකක් තිබේ නම් (QR Scan කළ විට) කෙළින්ම Receive වෙත යාම
+    window.onload = () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const connectId = urlParams.get('connect');
+        if (connectId) {
+            startReceive();
+            document.getElementById('peer-id-input').value = connectId;
+            setTimeout(connectToSender, 1500);
+        }
+    };
+
+    function startSend() {
+        document.getElementById('menu').classList.add('hidden');
+        document.getElementById('send-section').classList.remove('hidden');
+
+        // ID එක ලැබුණු පසු QR එක සෑදීම
+        if (peer.id) {
+            generateQR(peer.id);
+        } else {
+            peer.on('open', (id) => generateQR(id));
+        }
+
+        // අනෙක් ෆෝන් එක සම්බන්ධ වන තෙක් බලා සිටීම
+        peer.on('connection', (connection) => {
+            conn = connection;
+            document.getElementById('file-transfer-area').classList.remove('hidden');
+        });
+    }
+
+    function generateQR(id) {
+        document.getElementById('my-id').innerText = id;
+        // වත්මන් වෙබ් ලිපිනයට ID එක එකතු කර QR සෑදීම
+        const shareUrl = window.location.origin + window.location.pathname + "?connect=" + id;
+        new QRCode(document.getElementById("qrcode"), {
+            text: shareUrl,
+            width: 180,
+            height: 180
+        });
+    }
+
+    function sendFile() {
+        const fileInput = document.getElementById('file-input');
+        const file = fileInput.files[0];
+        if (!file) return alert("කරුණාකර ෆයිල් එකක් තෝරන්න!");
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            conn.send({
+                file: event.target.result,
+                filename: file.name,
+                filetype: file.type
+            });
+            alert("ෆයිල් එක සාර්ථකව යවන ලදී!");
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function startReceive() {
+        document.getElementById('menu').classList.add('hidden');
+        document.getElementById('receive-section').classList.remove('hidden');
+    }
+
+    function connectToSender() {
+        const senderId = document.getElementById('peer-id-input').value;
+        if (!senderId) return alert("කරුණාකර ID එක ඇතුළත් කරන්න!");
+
+        document.getElementById('receive-status').innerText = "සම්බන්ධ වෙමින් පවතී...";
+        conn = peer.connect(senderId);
+
+        conn.on('open', () => {
+            document.getElementById('receive-status').innerText = "සම්බන්ධ විය! ෆයිල් එක ලැබෙන තෙක් රැඳී සිටින්න...";
+        });
+
+        // ෆයිල් එක ලැබුණු විට Download වීමට සැකසීම
+        conn.on('data', (data) => {
+            const blob = new Blob([data.file], { type: data.filetype });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = data.filename;
+            a.click();
+            document.getElementById('receive-status').innerText = "ෆයිල් එක ලැබුණා: " + data.filename;
+        });
+    }
+</script>
+
+</body>
+</html>
