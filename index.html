@@ -503,7 +503,7 @@
                 }
 
                 if (anyChannelActive && !activeTransferController.cancelled) {
-                    setTimeout(pumpChannels, 2); // Ultra-fast loop interval
+                    setTimeout(pumpChannels, 2);
                 } else if (!anyChannelActive && bytesSent >= file.size) {
                     resolve();
                 }
@@ -669,7 +669,7 @@
         receivedBytes = 0;
 
         if (role === 'sender') {
-            document.getElementById('send-status').innerText = message;
+            document.getElementById('send-status').innerText, message;
             document.getElementById('send-progress-wrapper').classList.add('hidden');
             document.getElementById('send-action-btn').disabled = false;
             document.getElementById('reset-btn').classList.remove('hidden');
