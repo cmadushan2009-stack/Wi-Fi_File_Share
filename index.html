@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 HyperDrop Ultra - Balanced & Fast</title>
+    <title>🚀 HyperDrop Turbo - Max Speed & Sync</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -201,12 +201,12 @@
 <body>
 
 <div class="container">
-    <div class="badge">⚡ ULTRA SPEED ENGINE</div>
-    <h2>HyperDrop Ultra</h2>
+    <div class="badge">⚡ TURBO MAX SPEED ENGINE</div>
+    <h2>HyperDrop Turbo</h2>
     
     <!-- ප්‍රධාන මෙනුව -->
     <div id="menu">
-        <p>Wi-Fi හෝ Hotspot හරහා අතිශය වේගයෙන් ෆයිල් හුවමාරු කරන්න.</p>
+        <p>උපරිම වේගය සහ සමතුලිත ප්‍රගතිය (Balanced Progress) සහිත Wi-Fi Share ක්‍රමය.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -227,7 +227,7 @@
             <div class="file-drop-area" id="drop-area">
                 <div style="font-size: 32px; margin-bottom: 6px;">📂</div>
                 <span style="font-weight: 600; font-size: 14.5px;">ෆයිල් තෝරන්න හෝ මෙහි අතහරින්න</span><br>
-                <small style="color: var(--muted);">ඕනෑම ප්‍රමාණයක ෆයිල් කිහිපයක් එකවර තෝරන්න</small>
+                <small style="color: var(--muted);">ඕනෑම ප්‍රමාණයක ෆයිල් එකක් හෝ කිහිපයක් තෝරන්න</small>
                 <input type="file" id="file-input" multiple onchange="handleFileSelect(this)">
             </div>
             
@@ -556,7 +556,7 @@
 
     let incomingInfo = {};
     let chunkStorage = [];
-    let receivedBytes = 0;
+    let receivedChunksCount = 0; // Added for precise sync
     let receiveStartTime = 0;
 
     function connectToPeer(targetId) {
@@ -584,7 +584,7 @@
             if (msg.type === 'metadata') {
                 incomingInfo = msg;
                 chunkStorage = new Array(msg.totalChunks);
-                receivedBytes = 0;
+                receivedChunksCount = 0;
                 receiveStartTime = performance.now();
 
                 document.getElementById('receive-progress-wrapper').classList.remove('hidden');
@@ -611,24 +611,28 @@
 
         if (!chunkStorage[chunkIndex]) {
             chunkStorage[chunkIndex] = payload;
-            receivedBytes += payload.byteLength;
+            receivedChunksCount++;
         }
 
-        const percent = Math.min(100, Math.round((receivedBytes / incomingInfo.filesize) * 100));
+        // Calculate bytes received based on actual stored chunks for absolute sync
+        const currentBytesReceived = receivedChunksCount * CHUNK_SIZE;
+        const boundedBytes = Math.min(incomingInfo.filesize, currentBytesReceived);
+
+        const percent = Math.min(100, Math.round((receivedChunksCount / incomingInfo.totalChunks) * 100));
         const pBar = document.getElementById('receive-progress-bar');
         pBar.style.width = percent + '%';
         pBar.innerText = `${percent}%`;
 
         const elapsed = (performance.now() - receiveStartTime) / 1000;
         if (elapsed > 0.1) {
-            const speedBps = receivedBytes / elapsed;
+            const speedBps = boundedBytes / elapsed;
             const speedMBs = (speedBps / (1024 * 1024)).toFixed(2);
             document.getElementById('receive-speed').innerText = `${speedMBs} MB/s`;
 
-            const eta = Math.ceil((incomingInfo.filesize - receivedBytes) / speedBps);
+            const eta = Math.ceil((incomingInfo.filesize - boundedBytes) / speedBps);
             document.getElementById('receive-eta').innerText = eta > 0 ? `${eta}s` : '0s';
         }
-        document.getElementById('receive-size-info').innerText = formatBytes(receivedBytes);
+        document.getElementById('receive-size-info').innerText = formatBytes(boundedBytes);
     }
 
     function assembleAndDownloadFile() {
@@ -668,7 +672,7 @@
         chunkStorage = [];
         fileQueue = [];
         incomingInfo = {};
-        receivedBytes = 0;
+        receivedChunksCount = 0;
 
         if (role === 'sender') {
             document.getElementById('send-status').innerText = message;
