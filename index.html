@@ -163,16 +163,15 @@
     let html5QrcodeScanner = null;
     let isPeerReady = false;
     
-    // INCREASED CHUNK SIZE TO 512KB FOR MAXIMUM TURBO SPEED OVER LOCAL Wi-Fi
-    const CHUNK_SIZE = 524288; 
+    // Optimized chunk size for ultra-fast local Wi-Fi transfer
+    const CHUNK_SIZE = 262144; // 256KB for precise real-time synchronization
     let currentFile = null;
     let currentOffset = 0;
     
     // Speed & Progress tracking metrics
     let startTime = 0;
     let isCancelled = false;
-    let chunksPipelineCount = 0;
-    const PIPELINE_BATCH = 8; // Send multiple chunks in quick succession before waiting for individual full round-trip ack
+    const PIPELINE_BATCH = 4; // Pipeline batching for balanced accuracy and speed
 
     // Keep screen active during transfer
     async function keepScreenAwake() {
@@ -214,7 +213,6 @@
 
         peer.on('connection', (connection) => {
             conn = connection;
-            // Optimize DataChannel buffer thresholds if available for speed
             try {
                 if (conn.dataChannel) {
                     conn.dataChannel.bufferedAmountLowThreshold = 65536;
@@ -282,7 +280,6 @@
     function sendNextChunkBatch() {
         if (!currentFile || isCancelled) return;
 
-        // Send a batch of chunks concurrently for Turbo Speed
         for (let i = 0; i < PIPELINE_BATCH; i++) {
             if (currentOffset >= currentFile.size) break;
 
@@ -294,16 +291,17 @@
                 try {
                     conn.send({ type: 'chunk', data: e.target.result });
                     currentOffset += e.target.result.byteLength;
+                    if (currentOffset > currentFile.size) currentOffset = currentFile.size;
                     
                     const now = Date.now();
-                    const elapsedSec = (now - startTime) / 1000;
-                    const speed = elapsedSec > 0 ? currentOffset / elapsedSec : 0; // bytes per sec
+                    const elapsedSec = Math.max(0.1, (now - startTime) / 1000);
+                    const speed = currentOffset / elapsedSec; // bytes per sec
                     const remainingBytes = currentFile.size - currentOffset;
                     const etaSec = speed > 0 ? remainingBytes / speed : 0;
 
                     const percent = Math.min(100, Math.round((currentOffset / currentFile.size) * 100));
                     
-                    // Update UI elements smoothly
+                    // Update UI elements precisely
                     document.getElementById('send-progress-bar').style.width = percent + '%';
                     document.getElementById('send-percent-label').innerText = percent + '%';
                     document.getElementById('send-stats-label').innerText = `${formatBytes(currentOffset)} / ${formatBytes(currentFile.size)}`;
@@ -312,6 +310,9 @@
 
                     if (currentOffset >= currentFile.size) {
                         conn.send({ type: 'end' });
+                        document.getElementById('send-progress-bar').style.width = '100%';
+                        document.getElementById('send-percent-label').innerText = '100%';
+                        document.getElementById('send-stats-label').innerText = `${formatBytes(currentFile.size)} / ${formatBytes(currentFile.size)}`;
                         showCustomAlert("✅ ටර්බෝ වේගයෙන් ෆයිල් එක සාර්ථකව යවා අවසන් විය!");
                     }
                 } catch(err) {
@@ -378,10 +379,11 @@
             else if (msg.type === 'chunk') {
                 receivedChunks.push(msg.data);
                 receivedSize += msg.data.byteLength;
+                if (receivedSize > incomingFileInfo.filesize) receivedSize = incomingFileInfo.filesize;
 
                 const now = Date.now();
-                const elapsedSec = (now - startTime) / 1000;
-                const speed = elapsedSec > 0 ? receivedSize / elapsedSec : 0;
+                const elapsedSec = Math.max(0.1, (now - startTime) / 1000);
+                const speed = receivedSize / elapsedSec;
                 const remainingBytes = incomingFileInfo.filesize - receivedSize;
                 const etaSec = speed > 0 ? remainingBytes / speed : 0;
                 const percent = Math.min(100, Math.round((receivedSize / incomingFileInfo.filesize) * 100));
@@ -393,11 +395,14 @@
                 document.getElementById('receive-eta-label').innerText = `ඉතිරි කාලය: ${formatTime(etaSec)}`;
                 document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${percent}%`;
 
-                // Send ack back to pull next turbo batch
                 conn.send({ type: 'ack' });
             } 
             else if (msg.type === 'end') {
                 document.getElementById('receive-status').innerText = "ෆයිල් එක සුරකිමින් පවතී... ⏳";
+                document.getElementById('receive-progress-bar').style.width = '100%';
+                document.getElementById('receive-percent-label').innerText = '100%';
+                document.getElementById('receive-stats-label').innerText = `${formatBytes(incomingFileInfo.filesize)} / ${formatBytes(incomingFileInfo.filesize)}`;
+                
                 const completeBlob = new Blob(receivedChunks, { type: incomingFileInfo.filetype });
                 const url = URL.createObjectURL(completeBlob);
                 
@@ -411,7 +416,6 @@
                 receivedChunks = [];
                 setTimeout(() => URL.revokeObjectURL(url), 15000);
                 document.getElementById('receive-status').innerText = "📥 සාර්ථකව ලැබුණා සහ ඩවුන්‌ලෝඩ් විය: " + incomingFileInfo.filename;
-                document.getElementById('receive-progress-box').classList.add('hidden');
             }
             else if (msg.type === 'cancel') {
                 handleRemoteCancel();
@@ -452,13 +456,13 @@
 
     function formatTime(seconds) {
         if (!isFinite(seconds) || seconds < 0) return 'ගණනය කරමින්...';
+        if (seconds < 2) return 'තත්පර කිහිපයකි';
         if (seconds < 60) return Math.round(seconds) + ' තත්පරයි';
         const mins = Math.floor(seconds / 60);
         const secs = Math.round(seconds % 60);
         return mins + ' മിനിට් ' + secs + ' තත්පරයි';
     }
 
-    // Custom non-blocking message box replacing native alert()
     function showCustomAlert(message) {
         const existing = document.getElementById('custom-toast');
         if (existing) existing.remove();
