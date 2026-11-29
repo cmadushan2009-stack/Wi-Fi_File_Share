@@ -3,35 +3,52 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share Max Speed</title>
+    <title>⚡ Wi-Fi File Share Pro</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
     
     <style>
-        body { font-family: sans-serif; text-align: center; background: #eef2f5; padding: 15px; margin: 0; }
-        .container { max-width: 420px; margin: 20px auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
-        button { width: 100%; padding: 15px; margin: 10px 0; font-size: 16px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; }
-        .send-btn { background: #0066ff; color: white; }
-        .receive-btn { background: #00b341; color: white; }
-        .back-btn { background: #6c757d; color: white; padding: 10px; font-size: 14px; }
-        .hidden { display: none; }
-        #qrcode { margin: 20px auto; display: flex; justify-content: center; padding: 10px; background: white; border: 1px solid #ddd; border-radius: 10px; width: fit-content; }
-        #reader { width: 100%; border-radius: 10px; overflow: hidden; margin: 15px 0; }
-        input[type="file"] { width: 90%; padding: 12px; margin: 10px 0; border: 2px dashed #0066ff; border-radius: 8px; background: #f8faff; }
-        .status-box { padding: 12px; background: #e9ecef; border-radius: 8px; margin-top: 10px; font-weight: bold; color: #333; font-size: 14px; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; background: #f0f4f8; padding: 15px; margin: 0; color: #333; }
+        .container { max-width: 440px; margin: 30px auto; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); }
+        h2 { color: #1e293b; margin-bottom: 5px; }
+        p { color: #64748b; font-size: 14px; }
+        button { width: 100%; padding: 14px; margin: 10px 0; font-size: 16px; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; transition: all 0.2s ease; }
+        button:active { transform: scale(0.98); }
         
-        .progress-container { width: 100%; background-color: #ddd; border-radius: 8px; margin-top: 15px; overflow: hidden; height: 24px; }
-        .progress-bar { width: 0%; height: 100%; background-color: #0066ff; text-align: center; line-height: 24px; color: white; font-size: 12px; font-weight: bold; }
+        .send-btn { background: #2563eb; color: white; box-shadow: 0 4px 12px rgba(37,99,235,0.2); }
+        .send-btn:hover { background: #1d4ed8; }
+        
+        .receive-btn { background: #16a34a; color: white; box-shadow: 0 4px 12px rgba(22,163,74,0.2); }
+        .receive-btn:hover { background: #15803d; }
+        
+        .cancel-btn { background: #dc2626; color: white; }
+        .cancel-btn:hover { background: #b91c1c; }
+
+        .back-btn { background: #64748b; color: white; padding: 10px; font-size: 14px; margin-top: 15px; }
+        
+        .hidden { display: none; }
+        #qrcode { margin: 20px auto; display: flex; justify-content: center; padding: 15px; background: white; border: 2px solid #e2e8f0; border-radius: 15px; width: fit-content; }
+        #reader { width: 100%; border-radius: 12px; overflow: hidden; margin: 15px 0; }
+        
+        /* Custom File Upload Box */
+        .file-drop-area { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 20px; background: #f8fafc; margin: 15px 0; text-align: center; position: relative; }
+        .file-drop-area input[type="file"] { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+        .file-info { font-weight: bold; color: #0f172a; word-break: break-all; margin-top: 8px; }
+
+        .status-box { padding: 12px; background: #f1f5f9; border-radius: 10px; margin-top: 15px; font-weight: 600; color: #475569; font-size: 14px; }
+        
+        .progress-container { width: 100%; background-color: #e2e8f0; border-radius: 10px; margin-top: 15px; overflow: hidden; height: 26px; }
+        .progress-bar { width: 0%; height: 100%; background-color: #2563eb; text-align: center; line-height: 26px; color: white; font-size: 13px; font-weight: bold; transition: width 0.05s; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h2>⚡ Wi-Fi File Share Max</h2>
+    <h2>⚡ Wi-Fi File Share</h2>
     
     <div id="menu">
-        <p style="color: #666; font-size: 14px;">උපරිම වේගයෙන් සහ ස්ථාවරව ෆයිල් මාරු කිරීම සඳහා සකසා ඇත.</p>
+        <p>ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කරන්න.</p>
         <button class="send-btn" onclick="startSend()">📤 1. Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 2. Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -42,11 +59,22 @@
         <div id="qrcode"></div>
         <div class="status-box" id="send-status">සර්වර් එකට සම්බන්ධ වෙමින් පවතී...</div>
         
+        <!-- ෆයිල් තෝරන සහ වෙනස් කරන කොටස -->
         <div id="file-transfer-area" class="hidden">
-            <hr>
-            <p style="color: #00b341; font-weight: bold;">සාර්ථකව සම්බන්ධ විය!</p>
-            <input type="file" id="file-input">
-            <button class="send-btn" id="send-action-btn" onclick="startSyncedUpload()">අතිවේගයෙන් යවන්න 🚀</button>
+            <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 15px 0;">
+            <p style="color: #16a34a; font-weight: bold;">✅ ෆෝන් එක සාර්ථකව සම්බන්ධ විය!</p>
+            
+            <div class="file-drop-area" id="drop-area">
+                <span id="file-label">📁 ෆයිල් එකක් මෙහි Drag කරන්න හෝ ක්ලික් කරන්න</span>
+                <input type="file" id="file-input" onchange="handleFileSelect(this)">
+            </div>
+            
+            <div id="selected-file-box" class="hidden">
+                <div class="file-info" id="file-name-display"></div>
+                <button class="send-btn" id="send-action-btn" onclick="startSyncedUpload()">අතිවේගයෙන් යවන්න 🚀</button>
+                <button class="cancel-btn" onclick="resetFileSelection()">❌ වෙනත් ෆයිල් එකක් තෝරන්න</button>
+            </div>
+
             <div class="progress-container hidden" id="send-progress-box">
                 <div class="progress-bar" id="send-progress-bar">0%</div>
             </div>
@@ -60,7 +88,7 @@
         <div id="reader"></div>
         <div class="status-box" id="receive-status">කැමරාව සූදානම් වෙමින් පවතී...</div>
         <div class="progress-container hidden" id="receive-progress-box">
-            <div class="progress-bar" id="receive-progress-bar" style="background-color: #00b341;">0%</div>
+            <div class="progress-bar" id="receive-progress-bar" style="background-color: #16a34a;">0%</div>
         </div>
         <button class="back-btn" onclick="location.reload()">ආපසු යන්න (Back)</button>
     </div>
@@ -79,22 +107,17 @@
     let conn;
     let html5QrcodeScanner;
     let isPeerReady = false;
-    
-    // වේගය වැඩි කිරීමට 512KB (524288 bytes) ප්‍රමාණයට සකසා ඇත
-    const CHUNK_SIZE = 524288; 
+    const CHUNK_SIZE = 524288; // 512KB
     let currentFile = null;
     let currentOffset = 0;
 
     async function keepScreenAwake() {
-        try {
-            if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
-        } catch (err) {}
+        try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (err) {}
     }
 
     peer.on('open', (id) => { isPeerReady = true; });
     peer.on('error', (err) => { alert("දෝෂයක් ඇතිවිය: " + err.type); });
 
-    // ================= 1. SEND ක්‍රියාවලිය =================
     function startSend() {
         keepScreenAwake();
         document.getElementById('menu').classList.add('hidden');
@@ -107,27 +130,42 @@
     function setupSender(id) {
         document.getElementById('send-status').innerText = "✅ QR කේතය සූදානම්! Scan කරන්න.";
         document.getElementById('qrcode').innerHTML = "";
-        new QRCode(document.getElementById("qrcode"), { text: id, width: 200, height: 200 });
+        new QRCode(document.getElementById("qrcode"), { text: id, width: 190, height: 190 });
 
         peer.on('connection', (connection) => {
             conn = connection;
-            
             conn.on('open', () => {
                 document.getElementById('send-status').classList.add('hidden');
                 document.getElementById('file-transfer-area').classList.remove('hidden');
             });
-
             conn.on('data', (msg) => {
-                if (msg.type === 'ack') {
-                    sendNextChunk();
-                }
+                if (msg.type === 'ack') sendNextChunk();
             });
         });
     }
 
+    // ෆයිල් එකක් තෝරාගත් විට ක්‍රියාත්මක වීම
+    function handleFileSelect(input) {
+        if (input.files && input.files[0]) {
+            currentFile = input.files[0];
+            document.getElementById('file-label').style.display = 'none';
+            document.getElementById('file-name-display').innerText = "📄 " + currentFile.name + " (" + (currentFile.size / (1024*1024)).toFixed(2) + " MB)";
+            document.getElementById('selected-file-box').classList.remove('hidden');
+        }
+    }
+
+    // වෙනත් ෆයිල් එකක් තෝරා ගැනීමට හෝ Cancel කිරීමට
+    function resetFileSelection() {
+        currentFile = null;
+        document.getElementById('file-input').value = "";
+        document.getElementById('file-label').style.display = 'block';
+        document.getElementById('selected-file-box').classList.add('hidden');
+        document.getElementById('send-progress-box').classList.add('hidden');
+        document.getElementById('send-action-btn').disabled = false;
+        document.getElementById('send-progress-bar').style.width = '0%';
+    }
+
     function startSyncedUpload() {
-        const fileInput = document.getElementById('file-input');
-        currentFile = fileInput.files[0];
         if (!currentFile) return alert("කරුණාකර ෆයිල් එකක් තෝරන්න!");
 
         document.getElementById('send-action-btn').disabled = true;
@@ -150,12 +188,9 @@
             const reader = new FileReader();
             
             reader.onload = function(e) {
-                conn.send({
-                    type: 'chunk',
-                    data: e.target.result
-                });
-
+                conn.send({ type: 'chunk', data: e.target.result });
                 currentOffset += e.target.result.byteLength;
+                
                 const percent = Math.min(100, Math.round((currentOffset / currentFile.size) * 100));
                 const pBar = document.getElementById('send-progress-bar');
                 pBar.style.width = percent + '%';
@@ -164,13 +199,11 @@
             reader.readAsArrayBuffer(slice);
         } else {
             conn.send({ type: 'end' });
-            alert("✅ ෆයිල් එක සම්පූර්ණයෙන්ම ෆෝන් එකට ලැබී අවසන්!");
+            alert("✅ ෆයිල් එක සාර්ථකව යවා අවසන් විය!");
             document.getElementById('send-action-btn').disabled = false;
-            currentFile = null;
         }
     }
 
-    // ================= 2. RECEIVE ක්‍රියාවලිය =================
     function startReceive() {
         keepScreenAwake();
         document.getElementById('menu').classList.add('hidden');
@@ -178,12 +211,8 @@
 
         html5QrcodeScanner = new Html5Qrcode("reader");
         html5QrcodeScanner.start({ facingMode: "environment" }, { fps: 15, qrbox: { width: 220, height: 220 } }, onScanSuccess)
-        .then(() => {
-            document.getElementById('receive-status').innerText = "කැමරාව QR කේතය වෙත යොමු කරන්න 📷";
-        })
-        .catch(err => {
-            document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක!";
-        });
+        .then(() => { document.getElementById('receive-status').innerText = "කැමරාව QR කේතය වෙත යොමු කරන්න 📷"; })
+        .catch(err => { document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක!"; });
     }
 
     function onScanSuccess(decodedText) {
@@ -203,7 +232,8 @@
 
         conn.on('open', () => {
             document.getElementById('receive-status').innerText = "🎉 සම්බන්ධ විය! ෆයිල් ලැබෙන තෙක් රැඳී සිටී...";
-            document.getElementById('receive-status').style.background = "#d4edda";
+            document.getElementById('receive-status').style.background = "#dcfce7";
+            document.getElementById('receive-status').style.color = "#166534";
         });
 
         conn.on('data', (msg) => {
