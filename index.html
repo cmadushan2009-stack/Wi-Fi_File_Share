@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share Ultra Turbo</title>
+    <title>Wi-Fi File Share Sync</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -21,17 +21,17 @@
         input[type="file"] { width: 90%; padding: 12px; margin: 10px 0; border: 2px dashed #0066ff; border-radius: 8px; background: #f8faff; }
         .status-box { padding: 12px; background: #e9ecef; border-radius: 8px; margin-top: 10px; font-weight: bold; color: #333; font-size: 14px; }
         
-        .progress-container { width: 100%; background-color: #ddd; border-radius: 8px; margin-top: 15px; overflow: hidden; height: 22px; }
-        .progress-bar { width: 0%; height: 100%; background-color: #0066ff; text-align: center; line-height: 22px; color: white; font-size: 12px; font-weight: bold; }
+        .progress-container { width: 100%; background-color: #ddd; border-radius: 8px; margin-top: 15px; overflow: hidden; height: 24px; }
+        .progress-bar { width: 0%; height: 100%; background-color: #0066ff; text-align: center; line-height: 24px; color: white; font-size: 12px; font-weight: bold; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h2>🚀 Wi-Fi Share Ultra</h2>
+    <h2>⚡ Wi-Fi File Share</h2>
     
     <div id="menu">
-        <p style="color: #666; font-size: 14px;">ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කරන්න.</p>
+        <p style="color: #666; font-size: 14px;">ෆෝන් සහ ලැප්ටොප් අතර හිරවීමකින් තොරව ෆයිල් යවන්න.</p>
         <button class="send-btn" onclick="startSend()">📤 1. Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 2. Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -44,9 +44,9 @@
         
         <div id="file-transfer-area" class="hidden">
             <hr>
-            <p style="color: #00b341; font-weight: bold;">ෆෝන් එක සාර්ථකව සම්බන්ධ විය!</p>
+            <p style="color: #00b341; font-weight: bold;">සාර්ථකව සම්බන්ධ විය!</p>
             <input type="file" id="file-input">
-            <button class="send-btn" id="send-action-btn" onclick="startChunkedUpload()">අතිවේගයෙන් යවන්න ⚡</button>
+            <button class="send-btn" id="send-action-btn" onclick="startSyncedUpload()">ෆයිල් එක යවන්න 🚀</button>
             <div class="progress-container hidden" id="send-progress-box">
                 <div class="progress-bar" id="send-progress-bar">0%</div>
             </div>
@@ -80,21 +80,21 @@
     let html5QrcodeScanner;
     let isPeerReady = false;
     
-    // වේගය වැඩි කිරීමට 1MB (1048576 bytes) ලෙස සකසා ඇත
-    const CHUNK_SIZE = 1048576; 
+    // ෆෝන් වලට හිර නොවී දරාගත හැකි ප්‍රශස්ත ප්‍රමාණය: 256KB
+    const CHUNK_SIZE = 262144; 
+    let currentFile = null;
+    let currentOffset = 0;
 
     async function keepScreenAwake() {
         try {
-            if ('wakeLock' in navigator) {
-                await navigator.wakeLock.request('screen');
-            }
+            if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
         } catch (err) {}
     }
 
     peer.on('open', (id) => { isPeerReady = true; });
     peer.on('error', (err) => { alert("දෝෂයක් ඇතිවිය: " + err.type); });
 
-    // 1. SEND ක්‍රියාවලිය
+    // ================= 1. SEND ක්‍රියාවලිය =================
     function startSend() {
         keepScreenAwake();
         document.getElementById('menu').classList.add('hidden');
@@ -105,7 +105,7 @@
     }
 
     function setupSender(id) {
-        document.getElementById('send-status').innerText = "✅ QR කේතය සූදානම්! අනෙක් ෆෝන් එකෙන් Scan කරන්න.";
+        document.getElementById('send-status').innerText = "✅ QR කේතය සූදානම්! Scan කරන්න.";
         document.getElementById('qrcode').innerHTML = "";
         new QRCode(document.getElementById("qrcode"), { text: id, width: 200, height: 200 });
 
@@ -117,67 +117,63 @@
                 document.getElementById('file-transfer-area').classList.remove('hidden');
             });
 
-            conn.on('error', (err) => {
-                alert("ਸਮ੍ਬਨ੍ਧਤਾਯੇ ਦੋਸ਼ਯਾਕ੍: " + err);
+            // ෆෝන් එකෙන් "ඊළඟ කෑල්ල එවන්න (ACK)" කියා පණිවිඩය ආ විට ඊළඟ කොටස යැවීම
+            conn.on('data', (msg) => {
+                if (msg.type === 'ack') {
+                    sendNextChunk();
+                }
             });
         });
     }
 
-    // ෆයිල් යැවීම (1MB Chunks සමඟ අතිවේගයෙන්)
-    function startChunkedUpload() {
+    function startSyncedUpload() {
         const fileInput = document.getElementById('file-input');
-        const file = fileInput.files[0];
-        if (!file) return alert("කරුණාකර පළමුව ෆයිල් එකක් තෝරන්න!");
+        currentFile = fileInput.files[0];
+        if (!currentFile) return alert("කරුණාකර ෆයිල් එකක් තෝරන්න!");
 
         document.getElementById('send-action-btn').disabled = true;
         document.getElementById('send-progress-box').classList.remove('hidden');
-        
+        currentOffset = 0;
+
+        // මුලින්ම ෆයිල් විස්තර යැවීම
         conn.send({
             type: 'metadata',
-            filename: file.name,
-            filetype: file.type,
-            filesize: file.size
+            filename: currentFile.name,
+            filetype: currentFile.type,
+            filesize: currentFile.size
         });
-
-        let offset = 0;
-        const reader = new FileReader();
-
-        reader.onload = function(e) {
-            if (conn.dataChannel.bufferedAmount > 24 * 1024 * 1024) {
-                setTimeout(() => reader.onload(e), 5);
-                return;
-            }
-
-            conn.send({
-                type: 'chunk',
-                data: e.target.result
-            });
-
-            offset += e.target.result.byteLength;
-            
-            const percent = Math.min(100, Math.round((offset / file.size) * 100));
-            const pBar = document.getElementById('send-progress-bar');
-            pBar.style.width = percent + '%';
-            pBar.innerText = percent + '%';
-
-            if (offset < file.size) {
-                readNextChunk();
-            } else {
-                conn.send({ type: 'end' });
-                alert("✅ අතිවේගයෙන් ෆයිල් එක යවා අවසන් විය!");
-                document.getElementById('send-action-btn').disabled = false;
-            }
-        };
-
-        function readNextChunk() {
-            const slice = file.slice(offset, offset + CHUNK_SIZE);
-            reader.readAsArrayBuffer(slice);
-        }
-
-        readNextChunk();
     }
 
-    // 2. RECEIVE ක්‍රියාවලිය
+    function sendNextChunk() {
+        if (!currentFile) return;
+
+        if (currentOffset < currentFile.size) {
+            const slice = currentFile.slice(currentOffset, currentOffset + CHUNK_SIZE);
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                conn.send({
+                    type: 'chunk',
+                    data: e.target.result
+                });
+
+                currentOffset += e.target.result.byteLength;
+                const percent = Math.min(100, Math.round((currentOffset / currentFile.size) * 100));
+                const pBar = document.getElementById('send-progress-bar');
+                pBar.style.width = percent + '%';
+                pBar.innerText = percent + '%';
+            };
+            reader.readAsArrayBuffer(slice);
+        } else {
+            // සියල්ල අවසන් වූ පසු
+            conn.send({ type: 'end' });
+            alert("✅ ෆයිල් එක සම්පූර්ණයෙන්ම ෆෝන් එකට ලැබී අවසන්!");
+            document.getElementById('send-action-btn').disabled = false;
+            currentFile = null;
+        }
+    }
+
+    // ================= 2. RECEIVE ක්‍රියාවලිය =================
     function startReceive() {
         keepScreenAwake();
         document.getElementById('menu').classList.add('hidden');
@@ -189,7 +185,7 @@
             document.getElementById('receive-status').innerText = "කැමරාව QR කේතය වෙත යොමු කරන්න 📷";
         })
         .catch(err => {
-            document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක! Permission ලබා දී තිබේදැයි පරීක්ෂා කරන්න.";
+            document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක!";
         });
     }
 
@@ -220,6 +216,9 @@
                 receivedSize = 0;
                 document.getElementById('receive-progress-box').classList.remove('hidden');
                 document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${msg.filename}...`;
+                
+                // පළමු කොටස එවන්න කියා Sender ට දැන්වීම
+                conn.send({ type: 'ack' });
             } 
             else if (msg.type === 'chunk') {
                 receivedChunks.push(msg.data);
@@ -230,6 +229,9 @@
                 pBar.style.width = percent + '%';
                 pBar.innerText = percent + '%';
                 document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${percent}%`;
+
+                // මේ කොටස හරියටම ලැබුණා, ඊළඟ එක එවන්න කියා Sender ට දැන්වීම
+                conn.send({ type: 'ack' });
             } 
             else if (msg.type === 'end') {
                 document.getElementById('receive-status').innerText = "ෆයිල් එක සුරකිමින් පවතී... ⏳";
@@ -247,10 +249,6 @@
                 setTimeout(() => URL.revokeObjectURL(url), 10000);
                 document.getElementById('receive-status').innerText = "📥 සාර්ථකව ලැබුණා: " + incomingFileInfo.filename;
             }
-        });
-
-        conn.on('error', (err) => {
-            alert("සම්බන්ධ වීමේ දෝෂයක්: " + err);
         });
     }
 </script>
