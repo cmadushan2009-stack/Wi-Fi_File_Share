@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share Fix</title>
+    <title>Wi-Fi File Share Ultra Turbo</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -28,7 +28,7 @@
 <body>
 
 <div class="container">
-    <h2>⚡ Wi-Fi File Share</h2>
+    <h2>🚀 Wi-Fi Share Ultra</h2>
     
     <div id="menu">
         <p style="color: #666; font-size: 14px;">ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කරන්න.</p>
@@ -42,12 +42,11 @@
         <div id="qrcode"></div>
         <div class="status-box" id="send-status">සර්වර් එකට සම්බන්ධ වෙමින් පවතී...</div>
         
-        <!-- ෆයිල් තෝරන කොටස (සම්බන්ධ වූ පසු ස්වයංක්‍රීයව පෙන්වයි) -->
         <div id="file-transfer-area" class="hidden">
             <hr>
             <p style="color: #00b341; font-weight: bold;">ෆෝන් එක සාර්ථකව සම්බන්ධ විය!</p>
             <input type="file" id="file-input">
-            <button class="send-btn" id="send-action-btn" onclick="startChunkedUpload()">ෆයිල් එක යවන්න 🚀</button>
+            <button class="send-btn" id="send-action-btn" onclick="startChunkedUpload()">අතිවේගයෙන් යවන්න ⚡</button>
             <div class="progress-container hidden" id="send-progress-box">
                 <div class="progress-bar" id="send-progress-bar">0%</div>
             </div>
@@ -80,7 +79,9 @@
     let conn;
     let html5QrcodeScanner;
     let isPeerReady = false;
-    const CHUNK_SIZE = 524288; // 512KB
+    
+    // වේගය වැඩි කිරීමට 1MB (1048576 bytes) ලෙස සකසා ඇත
+    const CHUNK_SIZE = 1048576; 
 
     async function keepScreenAwake() {
         try {
@@ -108,7 +109,6 @@
         document.getElementById('qrcode').innerHTML = "";
         new QRCode(document.getElementById("qrcode"), { text: id, width: 200, height: 200 });
 
-        // අනෙක් ෆෝන් එකෙන් සම්බන්ධ වූ විට
         peer.on('connection', (connection) => {
             conn = connection;
             
@@ -118,12 +118,12 @@
             });
 
             conn.on('error', (err) => {
-                alert("ਸම්බන්ධතාවයේ දෝෂයක්: " + err);
+                alert("ਸਮ੍ਬਨ੍ਧਤਾਯੇ ਦੋਸ਼ਯਾਕ੍: " + err);
             });
         });
     }
 
-    // ෆයිල් යැවීම (Chunking)
+    // ෆයිල් යැවීම (1MB Chunks සමඟ අතිවේගයෙන්)
     function startChunkedUpload() {
         const fileInput = document.getElementById('file-input');
         const file = fileInput.files[0];
@@ -143,8 +143,8 @@
         const reader = new FileReader();
 
         reader.onload = function(e) {
-            if (conn.dataChannel.bufferedAmount > 16 * 1024 * 1024) {
-                setTimeout(() => reader.onload(e), 20);
+            if (conn.dataChannel.bufferedAmount > 24 * 1024 * 1024) {
+                setTimeout(() => reader.onload(e), 5);
                 return;
             }
 
@@ -164,7 +164,7 @@
                 readNextChunk();
             } else {
                 conn.send({ type: 'end' });
-                alert("✅ ෆයිල් එක සාර්ථකව යවා අවසන් විය!");
+                alert("✅ අතිවේගයෙන් ෆයිල් එක යවා අවසන් විය!");
                 document.getElementById('send-action-btn').disabled = false;
             }
         };
