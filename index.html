@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 HyperDrop Ultra - Fixed Receiver Progress</title>
+    <title>🚀 HyperDrop Ultra - Stream Mode</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -201,11 +201,11 @@
 <body>
 
 <div class="container">
-    <div class="badge">⚡ ACCURATE PROGRESS ENGINE</div>
+    <div class="badge">🚀 STREAMING CHUNK ENGINE</div>
     <h2>HyperDrop Ultra</h2>
     
     <div id="menu">
-        <p>ලබන්නාගේ පැත්තේ ප්‍රගති බාර් එක (Progress Bar) නිවැරදිව ක්‍රියාත්මක වන පද්ධතිය.</p>
+        <p>විශාල ෆයිල් RAM එකට නොව, කොටස් ලෙස ස්ට්‍රීම් (Stream) කරමින් යවන පද්ධතිය.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -219,19 +219,19 @@
         
         <div id="file-transfer-area" class="hidden">
             <div class="status-box" style="background: rgba(16, 185, 129, 0.12); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.25);">
-                ✅ සම්බන්ධතාවය සාර්ථකයි!
+                ✅ ස්ට්‍රීම්ං මාදිලිය සක්‍රීයයි!
             </div>
             
             <div class="file-drop-area" id="drop-area">
                 <div style="font-size: 32px; margin-bottom: 6px;">📂</div>
                 <span style="font-weight: 600; font-size: 14.5px;">ෆයිල් තෝරන්න හෝ මෙහි අතහරින්න</span><br>
-                <small style="color: var(--muted);">ඕනෑම ප්‍රමාණයක ෆයිල් කිහිපයක් එකවර තෝරන්න</small>
+                <small style="color: var(--muted);">මූවීස් වැනි විශාල ෆයිල් වුවද පහසුවෙන් යවන්න</small>
                 <input type="file" id="file-input" multiple onchange="handleFileSelect(this)">
             </div>
             
             <div id="selected-file-box" class="hidden">
                 <div class="file-info" id="file-name-display"></div>
-                <button class="send-btn" id="send-action-btn" onclick="startQueue()">🚀 ෆයිල් යවන්න</button>
+                <button class="send-btn" id="send-action-btn" onclick="startQueue()">🚀 ස්ට්‍රීම් කරමින් යවන්න</button>
                 <button class="cancel-btn" id="reset-btn" onclick="resetFileSelection()">❌ වෙනත් ෆයිල් තෝරන්න</button>
             </div>
 
@@ -250,7 +250,7 @@
                     </div>
                     <div class="stat-card">
                         <div class="stat-val" id="send-channels">1x</div>
-                        <div class="stat-label">නාලිකාව</div>
+                        <div class="stat-label">ස්ට්‍රීම් නාලිකාව</div>
                     </div>
                 </div>
                 <button class="cancel-btn" style="margin-top: 15px;" onclick="cancelActiveTransfer('sender')">🛑 නවත්වන්න (Cancel)</button>
@@ -300,8 +300,8 @@
         }
     });
 
-    const CHUNK_SIZE = 65536; 
-    const MAX_BUFFER_SIZE = 4 * 1024 * 1024; 
+    const CHUNK_SIZE = 65536; // 64KB ප්‍රශස්ත චන්ක් ප්‍රමාණය
+    const MAX_BUFFER_SIZE = 2 * 1024 * 1024; // 2MB බෆර් සීමාව (ෆෝන් මෙಮೊරිය ආරක්ෂා කිරීමට)
 
     let controlConn = null;
     let dataConn = null;
@@ -433,6 +433,7 @@
         resetFileSelection();
     }
 
+    // ස්ට්‍රීම් ආකාරයට ෆයිල් එක කොටස් කර යැවීම (RAM එකට බරක් නොවී)
     function sendSingleFile(file, fileNum, totalFiles) {
         return new Promise((resolve) => {
             const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
@@ -465,6 +466,7 @@
                     const end = Math.min(start + CHUNK_SIZE, file.size);
                     const slice = file.slice(start, end);
 
+                    // එකවර සම්පූර්ණ ෆයිල් එක නොගෙන, අවශ්‍ය කොටස (Chunk) පමණක් ArrayBuffer බවට හරවයි
                     slice.arrayBuffer().then(buffer => {
                         if (activeTransferController.cancelled) return;
                         const packet = new ArrayBuffer(4 + buffer.byteLength);
@@ -488,7 +490,7 @@
                 }
 
                 if (nextChunkIndex < totalChunks && !activeTransferController.cancelled) {
-                    setTimeout(pumpData, 1);
+                    setTimeout(pumpData, 2); // දුරකථන ප්‍රොසෙසරයට ඉඩ දෙමින් ස්ට්‍රීම් කිරීම
                 }
             }
 
@@ -566,7 +568,6 @@
                     `📥 ලැබෙමින් පවතී (${msg.fileNum}/${msg.totalFiles}): ${msg.filename}`;
             } 
             else if (msg.type === 'end') {
-                // ෆයිල් එක සම්පූර්ණ වූ විට ගන්නා පැත්තේ බාර් එක හරියටම 100% ට පෙන්වයි
                 updateReceiverUI(incomingInfo.filesize);
                 assembleAndDownloadFile();
             }
@@ -578,7 +579,6 @@
         controlConn.on('close', () => { alert("සම්බන්ධතාවය විසන්ධි විය!"); location.reload(); });
     }
 
-    // දත්ත ලැබෙන විට ගන්නා පැත්තේ ප්‍රගතිය (progress) සැබෑවටම ගණනය කර යාවත්කාලීන කරයි
     function handleIncomingPacket(packet) {
         if (!chunkStorage || chunkStorage.length === 0) return;
 
