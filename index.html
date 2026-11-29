@@ -1,281 +1,974 @@
 <!DOCTYPE html>
 <html lang="si">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>⚡ Wi-Fi File Share Pro</title>
-    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-    
-    <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; background: #f0f4f8; padding: 15px; margin: 0; color: #333; }
-        .container { max-width: 440px; margin: 30px auto; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); }
-        h2 { color: #1e293b; margin-bottom: 5px; }
-        p { color: #64748b; font-size: 14px; }
-        button { width: 100%; padding: 14px; margin: 10px 0; font-size: 16px; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; transition: all 0.2s ease; }
-        button:active { transform: scale(0.98); }
-        
-        .send-btn { background: #2563eb; color: white; box-shadow: 0 4px 12px rgba(37,99,235,0.2); }
-        .send-btn:hover { background: #1d4ed8; }
-        
-        .receive-btn { background: #16a34a; color: white; box-shadow: 0 4px 12px rgba(22,163,74,0.2); }
-        .receive-btn:hover { background: #15803d; }
-        
-        .cancel-btn { background: #dc2626; color: white; }
-        .cancel-btn:hover { background: #b91c1c; }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101a32">
+  <meta name="description" content="Send files directly between nearby devices using a peer-to-peer connection.">
+  <title>⚡ Wi-Fi File Share Pro</title>
 
-        .back-btn { background: #64748b; color: white; padding: 10px; font-size: 14px; margin-top: 15px; }
-        
-        .hidden { display: none; }
-        #qrcode { margin: 20px auto; display: flex; justify-content: center; padding: 15px; background: white; border: 2px solid #e2e8f0; border-radius: 15px; width: fit-content; }
-        #reader { width: 100%; border-radius: 12px; overflow: hidden; margin: 15px 0; }
-        
-        /* Custom File Upload Box */
-        .file-drop-area { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 20px; background: #f8fafc; margin: 15px 0; text-align: center; position: relative; }
-        .file-drop-area input[type="file"] { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-        .file-info { font-weight: bold; color: #0f172a; word-break: break-all; margin-top: 8px; }
+  <!-- Pinned library versions help avoid unexpected breaking changes. -->
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/umd/index.min.js"></script>
 
-        .status-box { padding: 12px; background: #f1f5f9; border-radius: 10px; margin-top: 15px; font-weight: 600; color: #475569; font-size: 14px; }
-        
-        .progress-container { width: 100%; background-color: #e2e8f0; border-radius: 10px; margin-top: 15px; overflow: hidden; height: 26px; }
-        .progress-bar { width: 0%; height: 100%; background-color: #2563eb; text-align: center; line-height: 26px; color: white; font-size: 13px; font-weight: bold; transition: width 0.05s; }
-    </style>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #eef3fb;
+      --card: #ffffff;
+      --ink: #14213d;
+      --muted: #62718a;
+      --line: #dce5f1;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --green: #159447;
+      --green-dark: #11763a;
+      --red: #dc3545;
+      --soft-blue: #eff6ff;
+      --soft-green: #ecfdf3;
+      --shadow: 0 18px 50px rgba(24, 45, 82, .10);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: max(18px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      background: radial-gradient(circle at top left, #e0ebff 0, transparent 38%), var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input { font: inherit; }
+    button { touch-action: manipulation; }
+    .app { width: 100%; max-width: 520px; margin: 12px auto; }
+    .brand { text-align: center; margin: 0 0 18px; }
+    .brand-mark {
+      width: 54px; height: 54px; margin: 0 auto 10px; display: grid; place-items: center;
+      border-radius: 17px; color: white; font-size: 27px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4); box-shadow: 0 9px 22px rgba(37,99,235,.22);
+    }
+    h1 { margin: 0; font-size: clamp(23px, 5vw, 29px); letter-spacing: -.7px; }
+    .subtitle { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .card {
+      background: var(--card); border: 1px solid rgba(220,229,241,.9); border-radius: 23px;
+      padding: clamp(18px, 5vw, 27px); box-shadow: var(--shadow);
+    }
+    .global-status, .status {
+      padding: 12px 14px; border-radius: 13px; background: #f2f5fa; color: #52617a;
+      font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+    }
+    .global-status { margin-bottom: 16px; text-align: left; }
+    .status { margin-top: 14px; text-align: left; }
+    .status.success { background: var(--soft-green); color: #126b36; }
+    .status.error { background: #fff1f2; color: #a61b2b; }
+    .status.info { background: var(--soft-blue); color: #1e40af; }
+    h2 { margin: 0 0 8px; font-size: 19px; }
+    h3 { margin: 0 0 12px; font-size: 17px; }
+    p { color: var(--muted); font-size: 13px; line-height: 1.65; }
+    .menu-copy { margin: 0 0 18px; }
+    .btn {
+      display: flex; width: 100%; min-height: 50px; align-items: center; justify-content: center; gap: 8px;
+      border: 0; border-radius: 13px; padding: 13px 16px; margin: 10px 0 0;
+      background: var(--blue); color: #fff; font-weight: 750; font-size: 15px; cursor: pointer;
+      transition: transform .12s ease, filter .12s ease, opacity .12s ease;
+    }
+    .btn:hover { filter: brightness(.97); }
+    .btn:active { transform: scale(.99); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .btn.green { background: var(--green); }
+    .btn.green:hover { background: var(--green-dark); }
+    .btn.red { background: var(--red); }
+    .btn.gray { background: #64748b; }
+    .btn.light { background: #eaf1ff; color: #1d4ed8; }
+    .btn.small { min-height: 42px; padding: 10px 13px; font-size: 13px; }
+    .hidden { display: none !important; }
+    .section-head { display: flex; gap: 10px; align-items: center; margin-bottom: 13px; }
+    .section-icon { width: 39px; height: 39px; flex: 0 0 39px; display: grid; place-items: center; border-radius: 12px; background: #eaf1ff; font-size: 19px; }
+    .section-head h2 { margin: 0; }
+    .section-head p { margin: 3px 0 0; }
+    #qrcode {
+      width: fit-content; max-width: 100%; min-height: 210px; margin: 16px auto;
+      padding: 12px; display: grid; place-items: center; border: 1px solid var(--line);
+      border-radius: 18px; background: #fff;
+    }
+    #qrcode img, #qrcode canvas { max-width: 100%; height: auto; }
+    #reader { width: 100%; overflow: hidden; border-radius: 15px; margin: 12px 0; }
+    .file-drop {
+      position: relative; margin: 16px 0 12px; padding: 24px 14px; text-align: center;
+      background: #f7faff; border: 2px dashed #bfd0e8; border-radius: 16px;
+      transition: background .15s ease, border-color .15s ease;
+    }
+    .file-drop.dragging { background: #eaf2ff; border-color: var(--blue); }
+    .file-drop .drop-icon { display: block; font-size: 30px; margin-bottom: 6px; }
+    .file-drop strong { display: block; font-size: 14px; }
+    .file-drop small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .file-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .file-info, .offer-info {
+      padding: 13px; margin-top: 12px; border: 1px solid var(--line); border-radius: 13px;
+      background: #fbfdff; text-align: left; overflow-wrap: anywhere;
+    }
+    .file-name { font-weight: 750; color: var(--ink); font-size: 14px; }
+    .file-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .progress-wrap { margin-top: 15px; }
+    .progress-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; color: var(--muted); }
+    .progress-track { width: 100%; height: 13px; background: #e7edf6; border-radius: 99px; overflow: hidden; }
+    .progress-bar { width: 0; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width .12s linear; }
+    .progress-bar.green { background: linear-gradient(90deg, #16a34a, #4ade80); }
+    .progress-detail { margin-top: 7px; text-align: left; color: var(--muted); font-size: 11px; }
+    .divider { height: 1px; background: var(--line); margin: 19px 0; }
+    .hint { margin: 13px 0 0; font-size: 11px; color: #7b879b; text-align: center; line-height: 1.6; }
+    .download-link {
+      display: block; width: 100%; padding: 14px 16px; margin-top: 13px; border-radius: 13px;
+      text-align: center; text-decoration: none; font-weight: 750; color: #fff; background: var(--green);
+    }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .button-row .btn { margin-top: 10px; }
+    .file-notes { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .foot { text-align: center; color: #8995a8; font-size: 11px; margin: 15px 8px 0; }
+    @media (max-width: 380px) { .button-row { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  </style>
 </head>
 <body>
+  <main class="app">
+    <header class="brand">
+      <div class="brand-mark">⚡</div>
+      <h1>Wi-Fi File Share Pro</h1>
+      <p class="subtitle">ෆෝන් දෙකක් අතර ෆයිල් සෘජුවම හුවමාරු කරන්න</p>
+    </header>
 
-<div class="container">
-    <h2>⚡ Wi-Fi File Share</h2>
-    
-    <div id="menu">
-        <p>ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කරන්න.</p>
-        <button class="send-btn" onclick="startSend()">📤 1. Send (ෆයිල් යවන්න)</button>
-        <button class="receive-btn" onclick="startReceive()">📥 2. Receive (ෆයිල් ලබාගන්න)</button>
-    </div>
+    <div id="global-status" class="global-status" role="status" aria-live="polite">සම්බන්ධතාව සූදානම් කරමින්...</div>
 
-    <!-- Send කොටස -->
-    <div id="send-section" class="hidden">
-        <h3>අනෙක් ෆෝන් එකෙන් මෙය Scan කරන්න</h3>
-        <div id="qrcode"></div>
-        <div class="status-box" id="send-status">සර්වර් එකට සම්බන්ධ වෙමින් පවතී...</div>
-        
-        <!-- ෆයිල් තෝරන සහ වෙනස් කරන කොටස -->
-        <div id="file-transfer-area" class="hidden">
-            <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 15px 0;">
-            <p style="color: #16a34a; font-weight: bold;">✅ ෆෝන් එක සාර්ථකව සම්බන්ධ විය!</p>
-            
-            <div class="file-drop-area" id="drop-area">
-                <span id="file-label">📁 ෆයිල් එකක් මෙහි Drag කරන්න හෝ ක්ලික් කරන්න</span>
-                <input type="file" id="file-input" onchange="handleFileSelect(this)">
-            </div>
-            
-            <div id="selected-file-box" class="hidden">
-                <div class="file-info" id="file-name-display"></div>
-                <button class="send-btn" id="send-action-btn" onclick="startSyncedUpload()">අතිවේගයෙන් යවන්න 🚀</button>
-                <button class="cancel-btn" onclick="resetFileSelection()">❌ වෙනත් ෆයිල් එකක් තෝරන්න</button>
-            </div>
+    <section class="card" id="menu">
+      <h2>ආරම්භ කරන්න</h2>
+      <p class="menu-copy">ෆෝන් දෙකම එකම Wi-Fi හෝ Hotspot එකකට සම්බන්ධ කරගන්න. ඉන්පසු එකකින් Send සහ අනෙකින් Receive තෝරන්න.</p>
+      <button class="btn" id="start-send">📤 Send — ෆයිල් යවන්න</button>
+      <button class="btn green" id="start-receive">📥 Receive — ෆයිල් ලබාගන්න</button>
+      <p class="hint">දත්ත සාමාන්‍යයෙන් ෆෝන් දෙක අතර සෘජුවම හුවමාරු වේ. සම්බන්ධතාව ආරම්භ කිරීමට අන්තර්ජාලය අවශ්‍යයි.</p>
+    </section>
 
-            <div class="progress-container hidden" id="send-progress-box">
-                <div class="progress-bar" id="send-progress-bar">0%</div>
-            </div>
+    <section class="card hidden" id="send-section">
+      <div class="section-head">
+        <div class="section-icon">📤</div>
+        <div><h2>Send ෆෝන් එක</h2><p>අනෙක් ෆෝන් එකෙන් QR කේතය scan කරන්න</p></div>
+      </div>
+      <div id="qrcode" aria-label="සම්බන්ධ වීමට QR කේතය"></div>
+      <div id="send-status" class="status info" role="status" aria-live="polite">Peer සම්බන්ධතාව සූදානම් කරමින්...</div>
+
+      <div id="file-transfer-area" class="hidden">
+        <div class="divider"></div>
+        <p class="status success">✅ අනෙක් ෆෝන් එක සාර්ථකව සම්බන්ධ වුණා.</p>
+        <label class="file-drop" id="drop-area">
+          <span class="drop-icon">📁</span>
+          <strong>ෆයිල් එක මෙතැනට ඇද දමන්න</strong>
+          <small>නැත්නම් තෝරා ගැනීමට මෙතැන ක්ලික් කරන්න</small>
+          <input type="file" id="file-input" aria-label="යැවීමට ෆයිල් එකක් තෝරන්න">
+        </label>
+        <div id="selected-file-box" class="hidden">
+          <div class="file-info">
+            <div class="file-name" id="file-name-display"></div>
+            <div class="file-meta" id="file-size-display"></div>
+          </div>
+          <button class="btn" id="send-action-btn">🚀 යැවීම ආරම්භ කරන්න</button>
         </div>
-        <button class="back-btn" onclick="location.reload()">ආපසු යන්න (Back)</button>
-    </div>
-
-    <!-- Receive කොටස -->
-    <div id="receive-section" class="hidden">
-        <h3>Send ෆෝන් එකේ QR එක Scan කරන්න</h3>
-        <div id="reader"></div>
-        <div class="status-box" id="receive-status">කැමරාව සූදානම් වෙමින් පවතී...</div>
-        <div class="progress-container hidden" id="receive-progress-box">
-            <div class="progress-bar" id="receive-progress-bar" style="background-color: #16a34a;">0%</div>
+        <div id="send-progress-box" class="progress-wrap hidden">
+          <div class="progress-top"><strong id="send-progress-title">යවමින් පවතී</strong><strong id="send-percent">0%</strong></div>
+          <div class="progress-track"><div class="progress-bar" id="send-progress-bar"></div></div>
+          <div class="progress-detail" id="send-progress-detail"></div>
+          <button class="btn red small" id="send-cancel-btn">හුවමාරුව නවත්වන්න</button>
         </div>
-        <button class="back-btn" onclick="location.reload()">ආපසු යන්න (Back)</button>
-    </div>
-</div>
+      </div>
+      <button class="btn gray" id="send-back">ආපසු යන්න</button>
+    </section>
+
+    <section class="card hidden" id="receive-section">
+      <div class="section-head">
+        <div class="section-icon">📥</div>
+        <div><h2>Receive ෆෝන් එක</h2><p>Send ෆෝන් එකේ QR කේතය scan කරන්න</p></div>
+      </div>
+      <div id="reader"></div>
+      <div id="receive-status" class="status info" role="status" aria-live="polite">කැමරාව සූදානම් කරමින්...</div>
+
+      <div id="receive-offer" class="hidden">
+        <div class="offer-info">
+          <div class="file-name" id="incoming-file-name"></div>
+          <div class="file-meta" id="incoming-file-meta"></div>
+        </div>
+        <p>ලැබෙන ෆයිල් එක පිළිගත් පසු හුවමාරුව ආරම්භ වේ.</p>
+        <button class="btn green" id="save-location-btn">📂 ස්ථානයක් තෝරාගෙන ලබාගන්න</button>
+        <button class="btn light" id="receive-memory-btn">ෆයිල් එක ලබාගෙන Download කරන්න</button>
+        <p class="hint">පළමු බොත්තම සහාය දක්වන බ්‍රවුසරවල විශාල ෆයිල් සඳහා වඩා හොඳයි. දෙවන ක්‍රමය බ්‍රවුසරයේ මතකය භාවිත කරයි.</p>
+      </div>
+
+      <div id="receive-progress-box" class="progress-wrap hidden">
+        <div class="progress-top"><strong id="receive-progress-title">ලැබෙමින් පවතී</strong><strong id="receive-percent">0%</strong></div>
+        <div class="progress-track"><div class="progress-bar green" id="receive-progress-bar"></div></div>
+        <div class="progress-detail" id="receive-progress-detail"></div>
+        <button class="btn red small" id="receive-cancel-btn">හුවමාරුව නවත්වන්න</button>
+      </div>
+
+      <a id="download-link" class="download-link hidden" href="#" download>⬇️ ෆයිල් එක Download කරන්න</a>
+      <button class="btn gray" id="receive-back">ආපසු යන්න</button>
+    </section>
+
+    <footer class="foot">Private peer-to-peer transfer • Wi-Fi File Share Pro</footer>
+  </main>
 
 <script>
-    const peer = new Peer({
+(() => {
+  'use strict';
+
+  const APP_ID = 'wifi-file-share-pro';
+  const APP_VERSION = 2;
+  const ACK_EVERY = 4;
+  const WINDOW_CHUNKS = 16;
+  const MAX_CHUNK_BYTES = 256 * 1024;
+  const FALLBACK_CHUNK_BYTES = 48 * 1024;
+  const LARGE_MEMORY_WARNING = 250 * 1024 * 1024;
+
+  const $ = (id) => document.getElementById(id);
+  const ui = {
+    globalStatus: $('global-status'), menu: $('menu'), sendSection: $('send-section'), receiveSection: $('receive-section'),
+    startSend: $('start-send'), startReceive: $('start-receive'), sendStatus: $('send-status'), receiveStatus: $('receive-status'),
+    qr: $('qrcode'), fileArea: $('file-transfer-area'), dropArea: $('drop-area'), fileInput: $('file-input'),
+    selectedFileBox: $('selected-file-box'), fileName: $('file-name-display'), fileSize: $('file-size-display'),
+    sendButton: $('send-action-btn'), sendProgressBox: $('send-progress-box'), sendProgressBar: $('send-progress-bar'),
+    sendPercent: $('send-percent'), sendProgressTitle: $('send-progress-title'), sendProgressDetail: $('send-progress-detail'),
+    sendCancel: $('send-cancel-btn'), reader: $('reader'), incomingFileName: $('incoming-file-name'), incomingFileMeta: $('incoming-file-meta'),
+    receiveOffer: $('receive-offer'), saveLocation: $('save-location-btn'), receiveMemory: $('receive-memory-btn'),
+    receiveProgressBox: $('receive-progress-box'), receiveProgressBar: $('receive-progress-bar'), receivePercent: $('receive-percent'),
+    receiveProgressTitle: $('receive-progress-title'), receiveProgressDetail: $('receive-progress-detail'), receiveCancel: $('receive-cancel-btn'),
+    download: $('download-link')
+  };
+
+  let peer = null;
+  let peerReady = false;
+  let peerReadyPromise = null;
+  let mode = null;
+  let sessionToken = null;
+  let connection = null;
+  let scanner = null;
+  let scannerRunning = false;
+  let scanHandled = false;
+  let wakeLock = null;
+  let currentFile = null;
+  let senderHandshake = false;
+  let receiverHandshake = false;
+  let receiverExpectedToken = null;
+  let senderState = 'idle';
+  let receiverState = 'idle';
+  let ackedChunks = 0;
+  let sentChunks = 0;
+  let totalChunks = 0;
+  let chunkSize = FALLBACK_CHUNK_BYTES;
+  let ackWaiters = [];
+  let completionResolver = null;
+  let completionRejecter = null;
+  let receiveQueue = Promise.resolve();
+  let incomingInfo = null;
+  let incomingChunks = [];
+  let receivedBytes = 0;
+  let receivedCount = 0;
+  let incomingWritable = null;
+  let incomingSaveHandle = null;
+  let receiveMode = null;
+  let receiveStartedAt = 0;
+  let sendStartedAt = 0;
+  let currentObjectUrl = null;
+
+  function setStatus(element, message, kind = 'info') {
+    if (!element) return;
+    element.textContent = message;
+    element.classList.remove('success', 'error', 'info');
+    element.classList.add(kind);
+  }
+
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let value = bytes / 1024;
+    let index = 0;
+    while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
+    return `${value.toFixed(value >= 100 ? 0 : 2)} ${units[index]}`;
+  }
+
+  function formatSpeed(bytesPerSecond) {
+    return `${formatBytes(bytesPerSecond)}/s`;
+  }
+
+  function safeFilename(name) {
+    const cleaned = String(name || 'shared-file').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
+    return cleaned || 'shared-file';
+  }
+
+  function randomToken() {
+    const bytes = new Uint8Array(24);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function setProgress(direction, percent, detail, title) {
+    const isSend = direction === 'send';
+    const bar = isSend ? ui.sendProgressBar : ui.receiveProgressBar;
+    const label = isSend ? ui.sendPercent : ui.receivePercent;
+    const detailEl = isSend ? ui.sendProgressDetail : ui.receiveProgressDetail;
+    const titleEl = isSend ? ui.sendProgressTitle : ui.receiveProgressTitle;
+    const safePercent = Math.max(0, Math.min(100, Number(percent) || 0));
+    bar.style.width = `${safePercent}%`;
+    label.textContent = `${Math.round(safePercent)}%`;
+    detailEl.textContent = detail || '';
+    if (title) titleEl.textContent = title;
+  }
+
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+        if (wakeLock) return;
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (_) { /* Wake Lock is an optional enhancement. */ }
+  }
+
+  async function releaseWakeLock() {
+    try { if (wakeLock) await wakeLock.release(); } catch (_) {}
+    wakeLock = null;
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && mode) requestWakeLock();
+  });
+
+  function createPeer() {
+    if (typeof window.Peer !== 'function') {
+      setStatus(ui.globalStatus, 'PeerJS library එක load වී නැහැ. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කර පිටුව නැවත load කරන්න.', 'error');
+      ui.startSend.disabled = true;
+      ui.startReceive.disabled = true;
+      return;
+    }
+
+    peerReadyPromise = new Promise((resolve, reject) => {
+      peer = new Peer({
+        debug: 0,
         config: {
-            'iceServers': [
-                { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' }
-            ]
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
         }
+      });
+
+      peer.on('open', (id) => {
+        peerReady = true;
+        setStatus(ui.globalStatus, '✅ සම්බන්ධතා සේවාව සූදානම්. දැන් Send හෝ Receive තෝරන්න.', 'success');
+        resolve(id);
+      });
+      peer.on('connection', handleIncomingConnection);
+      peer.on('disconnected', () => {
+        peerReady = false;
+        setStatus(ui.globalStatus, 'සම්බන්ධතා සේවාවෙන් විසන්ධි වුණා. නැවත සම්බන්ධ වෙමින්...', 'error');
+        try { peer.reconnect(); } catch (_) {}
+      });
+      peer.on('error', (error) => {
+        const detail = error && (error.type || error.message) ? (error.type || error.message) : 'unknown';
+        setStatus(ui.globalStatus, `සම්බන්ධතා දෝෂයක්: ${detail}. අන්තර්ජාලය සහ බ්‍රවුසරය පරීක්ෂා කරන්න.`, 'error');
+        if (!peerReady) reject(error);
+      });
     });
+    // Avoid an unhandled rejection if the signaling server errors before the user starts.
+    peerReadyPromise.catch(() => {});
+  }
 
-    let conn;
-    let html5QrcodeScanner;
-    let isPeerReady = false;
-    const CHUNK_SIZE = 2097152; //2MB
-    let currentFile = null;
-    let currentOffset = 0;
+  function waitForPeer() {
+    if (peerReady && peer && peer.id) return Promise.resolve(peer.id);
+    if (!peerReadyPromise) return Promise.reject(new Error('PeerJS සූදානම් නැහැ.'));
+    return peerReadyPromise;
+  }
 
-    async function keepScreenAwake() {
-        try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (err) {}
+  function showScreen(screen) {
+    ui.menu.classList.add('hidden');
+    ui.sendSection.classList.toggle('hidden', screen !== 'send');
+    ui.receiveSection.classList.toggle('hidden', screen !== 'receive');
+    mode = screen;
+  }
+
+  async function startSend() {
+    mode = 'send';
+    showScreen('send');
+    await requestWakeLock();
+    setStatus(ui.sendStatus, 'සම්බන්ධතාව සකස් කරමින්... QR කේතය ඉක්මනින් පෙන්වයි.', 'info');
+    try {
+      const id = await waitForPeer();
+      sessionToken = randomToken();
+      const qrPayload = JSON.stringify({ app: APP_ID, version: APP_VERSION, peer: id, token: sessionToken });
+      ui.qr.innerHTML = '';
+      if (typeof window.QRCode !== 'function') throw new Error('QR කේත library එක load වී නැහැ.');
+      new QRCode(ui.qr, { text: qrPayload, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+      setStatus(ui.sendStatus, '✅ QR කේතය සූදානම්. අනෙක් ෆෝන් එකෙන් scan කරන්න.', 'success');
+    } catch (error) {
+      setStatus(ui.sendStatus, `QR කේතය සකස් කළ නොහැක: ${error.message || error}`, 'error');
+    }
+  }
+
+  async function startReceive() {
+    mode = 'receive';
+    showScreen('receive');
+    await requestWakeLock();
+    if (typeof window.Html5Qrcode !== 'function') {
+      setStatus(ui.receiveStatus, 'QR scanner library එක load වී නැහැ. අන්තර්ජාලය පරීක්ෂා කරන්න.', 'error');
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus(ui.receiveStatus, 'කැමරාව භාවිත කිරීමට HTTPS හෝ localhost අවශ්‍යයි. HTTPS වෙබ් ලිපිනයකින් පිටුව විවෘත කරන්න.', 'error');
+      return;
+    }
+    scanHandled = false;
+    scanner = new Html5Qrcode('reader', { verbose: false });
+    setStatus(ui.receiveStatus, 'කැමරා අවසරය ලබාදී QR කේතය frame එක තුළට ගන්න.', 'info');
+    try {
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 12, qrbox: { width: 230, height: 230 }, aspectRatio: 1.0 },
+        onScanSuccess,
+        () => {}
+      );
+      scannerRunning = true;
+    } catch (error) {
+      setStatus(ui.receiveStatus, `කැමරාව ආරම්භ කළ නොහැක. අවසරය ලබාදී වෙනත් app එකක් කැමරාව භාවිත නොකරන බව තහවුරු කරන්න. (${error && error.name ? error.name : 'camera error'})`, 'error');
+    }
+  }
+
+  async function stopScanner() {
+    if (scanner && scannerRunning) {
+      try { await scanner.stop(); } catch (_) {}
+      scannerRunning = false;
+    }
+    if (scanner) {
+      try { await scanner.clear(); } catch (_) {}
+      scanner = null;
+    }
+    ui.reader.innerHTML = '';
+  }
+
+  async function onScanSuccess(decodedText) {
+    if (scanHandled) return;
+    scanHandled = true;
+
+    let payload;
+    try { payload = JSON.parse(decodedText); }
+    catch (_) {
+      setStatus(ui.receiveStatus, 'මෙය Wi-Fi File Share Pro QR කේතයක් නොවේ. නිවැරදි QR එක scan කරන්න.', 'error');
+      setTimeout(() => { scanHandled = false; }, 1200);
+      return;
+    }
+    if (!payload || payload.app !== APP_ID || payload.version !== APP_VERSION || typeof payload.peer !== 'string' || typeof payload.token !== 'string') {
+      setStatus(ui.receiveStatus, 'QR කේතයේ තොරතුරු වලංගු නැහැ. Send ෆෝන් එකේ අලුත් QR එක scan කරන්න.', 'error');
+      setTimeout(() => { scanHandled = false; }, 1200);
+      return;
     }
 
-    peer.on('open', (id) => { isPeerReady = true; });
-    peer.on('error', (err) => { alert("දෝෂයක් ඇතිවිය: " + err.type); });
-
-    function startSend() {
-        keepScreenAwake();
-        document.getElementById('menu').classList.add('hidden');
-        document.getElementById('send-section').classList.remove('hidden');
-
-        if (isPeerReady) setupSender(peer.id);
-        else peer.on('open', (id) => setupSender(id));
+    await stopScanner();
+    receiverExpectedToken = payload.token;
+    setStatus(ui.receiveStatus, 'ෆෝන් දෙක සම්බන්ධ කරමින් පවතී...', 'info');
+    try {
+      await waitForPeer();
+      connectToSender(payload.peer, payload.token);
+    } catch (error) {
+      setStatus(ui.receiveStatus, `Peer සම්බන්ධතාව සූදානම් නැහැ: ${error.message || error}`, 'error');
     }
+  }
 
-    function setupSender(id) {
-        document.getElementById('send-status').innerText = "✅ QR කේතය සූදානම්! Scan කරන්න.";
-        document.getElementById('qrcode').innerHTML = "";
-        new QRCode(document.getElementById("qrcode"), { text: id, width: 190, height: 190 });
-
-        peer.on('connection', (connection) => {
-            conn = connection;
-            conn.on('open', () => {
-                document.getElementById('send-status').classList.add('hidden');
-                document.getElementById('file-transfer-area').classList.remove('hidden');
-            });
-            conn.on('data', (msg) => {
-                if (msg.type === 'ack') sendNextChunk();
-            });
-        });
+  function handleIncomingConnection(incoming) {
+    if (mode !== 'send' || !sessionToken) {
+      incoming.close();
+      return;
     }
-
-    // ෆයිල් එකක් තෝරාගත් විට ක්‍රියාත්මක වීම
-    function handleFileSelect(input) {
-        if (input.files && input.files[0]) {
-            currentFile = input.files[0];
-            document.getElementById('file-label').style.display = 'none';
-            document.getElementById('file-name-display').innerText = "📄 " + currentFile.name + " (" + (currentFile.size / (1024*1024)).toFixed(2) + " MB)";
-            document.getElementById('selected-file-box').classList.remove('hidden');
-        }
+    const meta = incoming.metadata || {};
+    if (meta.app !== APP_ID || meta.version !== APP_VERSION || meta.token !== sessionToken) {
+      incoming.close();
+      return;
     }
-
-    // වෙනත් ෆයිල් එකක් තෝරා ගැනීමට හෝ Cancel කිරීමට
-    function resetFileSelection() {
-        currentFile = null;
-        document.getElementById('file-input').value = "";
-        document.getElementById('file-label').style.display = 'block';
-        document.getElementById('selected-file-box').classList.add('hidden');
-        document.getElementById('send-progress-box').classList.add('hidden');
-        document.getElementById('send-action-btn').disabled = false;
-        document.getElementById('send-progress-bar').style.width = '0%';
+    if (connection && connection.open) {
+      incoming.close();
+      setStatus(ui.sendStatus, 'දැනටමත් වෙනත් ෆෝන් එකක් සම්බන්ධයි.', 'error');
+      return;
     }
+    connection = incoming;
+    setupSenderConnection(incoming);
+  }
 
-    function startSyncedUpload() {
-        if (!currentFile) return alert("කරුණාකර ෆයිල් එකක් තෝරන්න!");
+  function setupSenderConnection(conn) {
+    senderHandshake = false;
+    conn.on('open', () => {
+      conn.send({ type: 'hello', app: APP_ID, version: APP_VERSION, token: sessionToken });
+      setStatus(ui.sendStatus, 'සම්බන්ධතාව තහවුරු කරමින්...', 'info');
+    });
+    conn.on('data', (message) => handleSenderMessage(message));
+    conn.on('close', () => handleConnectionClosed('send'));
+    conn.on('error', (error) => handleConnectionError(error, 'send'));
+  }
 
-        document.getElementById('send-action-btn').disabled = true;
-        document.getElementById('send-progress-box').classList.remove('hidden');
-        currentOffset = 0;
+  function connectToSender(peerId, token) {
+    if (!peer || !peer.open) throw new Error('Peer තවමත් සූදානම් නැහැ.');
+    connection = peer.connect(peerId, {
+      reliable: true,
+      serialization: 'binary',
+      metadata: { app: APP_ID, version: APP_VERSION, token }
+    });
+    connection.on('open', () => {
+      connection.send({ type: 'hello', app: APP_ID, version: APP_VERSION, token });
+      setStatus(ui.receiveStatus, '✅ සම්බන්ධ වුණා. Send ෆෝන් එකෙන් ෆයිල් එක තෝරන තෙක් රැඳී සිටින්න.', 'success');
+    });
+    connection.on('data', (message) => queueReceiverMessage(message));
+    connection.on('close', () => handleConnectionClosed('receive'));
+    connection.on('error', (error) => handleConnectionError(error, 'receive'));
+  }
 
-        conn.send({
-            type: 'metadata',
-            filename: currentFile.name,
-            filetype: currentFile.type,
-            filesize: currentFile.size
-        });
+  function handleSenderMessage(message) {
+    if (!message || typeof message !== 'object') return;
+    if (message.type === 'hello') {
+      if (message.app !== APP_ID || message.version !== APP_VERSION || message.token !== sessionToken) {
+        connection?.close();
+        return;
+      }
+      senderHandshake = true;
+      ui.fileArea.classList.remove('hidden');
+      ui.sendButton.disabled = !currentFile;
+      setStatus(ui.sendStatus, '✅ අනෙක් ෆෝන් එක සම්බන්ධයි. දැන් ෆයිල් එක තෝරන්න.', 'success');
+      return;
     }
-
-    function sendNextChunk() {
-        if (!currentFile) return;
-
-        if (currentOffset < currentFile.size) {
-            const slice = currentFile.slice(currentOffset, currentOffset + CHUNK_SIZE);
-            const reader = new FileReader();
-            
-            reader.onload = function(e) {
-                conn.send({ type: 'chunk', data: e.target.result });
-                currentOffset += e.target.result.byteLength;
-                
-                const percent = Math.min(100, Math.round((currentOffset / currentFile.size) * 100));
-                const pBar = document.getElementById('send-progress-bar');
-                pBar.style.width = percent + '%';
-                pBar.innerText = percent + '%';
-            };
-            reader.readAsArrayBuffer(slice);
-        } else {
-            conn.send({ type: 'end' });
-            alert("✅ ෆයිල් එක සාර්ථකව යවා අවසන් විය!");
-            document.getElementById('send-action-btn').disabled = false;
-        }
+    if (message.type === 'ready') {
+      if (senderState === 'offering') beginSendingFile();
+      return;
     }
-
-    function startReceive() {
-        keepScreenAwake();
-        document.getElementById('menu').classList.add('hidden');
-        document.getElementById('receive-section').classList.remove('hidden');
-
-        html5QrcodeScanner = new Html5Qrcode("reader");
-        html5QrcodeScanner.start({ facingMode: "environment" }, { fps: 15, qrbox: { width: 220, height: 220 } }, onScanSuccess)
-        .then(() => { document.getElementById('receive-status').innerText = "කැමරාව QR කේතය වෙත යොමු කරන්න 📷"; })
-        .catch(err => { document.getElementById('receive-status').innerText = "❌ කැමරාව ඔන් කළ නොහැක!"; });
+    if (message.type === 'ack' && Number.isInteger(message.count)) {
+      ackedChunks = Math.max(ackedChunks, Math.min(message.count, totalChunks));
+      resolveAckWaiters();
+      const confirmedBytes = Math.min(currentFile ? currentFile.size : 0, ackedChunks * chunkSize);
+      const percent = currentFile && currentFile.size ? confirmedBytes / currentFile.size * 100 : (ackedChunks >= totalChunks ? 100 : 0);
+      setProgress('send', percent, `${formatBytes(confirmedBytes)} / ${formatBytes(currentFile ? currentFile.size : 0)} • ${formatSpeed(bytesPerSecond(confirmedBytes, sendStartedAt))}`);
+      return;
     }
-
-    function onScanSuccess(decodedText) {
-        html5QrcodeScanner.stop().then(() => document.getElementById('reader').classList.add('hidden'));
-        document.getElementById('receive-status').innerText = "සම්බන්ධ වෙමින් පවතී... ⏳";
-        
-        if (isPeerReady) connectToPeer(decodedText);
-        else peer.on('open', () => connectToPeer(decodedText));
+    if (message.type === 'complete') {
+      senderState = 'idle';
+      ui.sendButton.disabled = false;
+      ui.sendCancel.classList.add('hidden');
+      ui.sendProgressTitle.textContent = '✅ යවා අවසන්';
+      setProgress('send', 100, 'ලැබුණු ෆෝන් එකේ ගොනුව සාර්ථකව සුරැකුණා.', '✅ යවා අවසන්');
+      if (completionResolver) completionResolver();
+      completionResolver = null;
+      completionRejecter = null;
+      return;
     }
-
-    let incomingFileInfo = {};
-    let receivedChunks = [];
-    let receivedSize = 0;
-
-    function connectToPeer(targetId) {
-        conn = peer.connect(targetId, { reliable: true });
-
-        conn.on('open', () => {
-            document.getElementById('receive-status').innerText = "🎉 සම්බන්ධ විය! ෆයිල් ලැබෙන තෙක් රැඳී සිටී...";
-            document.getElementById('receive-status').style.background = "#dcfce7";
-            document.getElementById('receive-status').style.color = "#166534";
-        });
-
-        conn.on('data', (msg) => {
-            if (msg.type === 'metadata') {
-                incomingFileInfo = msg;
-                receivedChunks = [];
-                receivedSize = 0;
-                document.getElementById('receive-progress-box').classList.remove('hidden');
-                document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${msg.filename}...`;
-                conn.send({ type: 'ack' });
-            } 
-            else if (msg.type === 'chunk') {
-                receivedChunks.push(msg.data);
-                receivedSize += msg.data.byteLength;
-
-                const percent = Math.min(100, Math.round((receivedSize / incomingFileInfo.filesize) * 100));
-                const pBar = document.getElementById('receive-progress-bar');
-                pBar.style.width = percent + '%';
-                pBar.innerText = percent + '%';
-                document.getElementById('receive-status').innerText = `ලැබෙමින් පවතී: ${percent}%`;
-
-                conn.send({ type: 'ack' });
-            } 
-            else if (msg.type === 'end') {
-                document.getElementById('receive-status').innerText = "ෆයිල් එක සුරකිමින් පවතී... ⏳";
-                const completeBlob = new Blob(receivedChunks, { type: incomingFileInfo.filetype });
-                const url = URL.createObjectURL(completeBlob);
-                
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = incomingFileInfo.filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                
-                receivedChunks = [];
-                setTimeout(() => URL.revokeObjectURL(url), 10000);
-                document.getElementById('receive-status').innerText = "📥 සාර්ථකව ලැබුණා: " + incomingFileInfo.filename;
-            }
-        });
+    if (message.type === 'cancel') {
+      resetSenderTransfer('අනෙක් ෆෝන් එක හුවමාරුව නතර කළා.');
+      return;
     }
+    if (message.type === 'error') {
+      resetSenderTransfer(message.message || 'ලැබෙන ෆෝන් එකේ දෝෂයක් ඇතිවුණා.');
+    }
+  }
+
+  function bytesPerSecond(bytes, startedAt) {
+    const seconds = Math.max(.25, (Date.now() - startedAt) / 1000);
+    return bytes / seconds;
+  }
+
+  function resolveAckWaiters() {
+    const remaining = [];
+    for (const waiter of ackWaiters) {
+      if (ackedChunks >= waiter.target) waiter.resolve();
+      else remaining.push(waiter);
+    }
+    ackWaiters = remaining;
+  }
+
+  function waitForAck(target) {
+    if (ackedChunks >= target) return Promise.resolve();
+    return new Promise((resolve, reject) => ackWaiters.push({ target, resolve, reject }));
+  }
+
+  async function readFilePart(file, start, end) {
+    const part = file.slice(start, end);
+    if (typeof part.arrayBuffer === 'function') return part.arrayBuffer();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('ෆයිල් එක කියවීමට නොහැකි වුණා.'));
+      reader.readAsArrayBuffer(part);
+    });
+  }
+
+  function getSafeChunkSize(conn) {
+    const maxMessageSize = conn && conn.peerConnection && conn.peerConnection.sctp
+      ? conn.peerConnection.sctp.maxMessageSize : 0;
+    if (Number.isFinite(maxMessageSize) && maxMessageSize > 16 * 1024) {
+      return Math.max(16 * 1024, Math.min(MAX_CHUNK_BYTES, maxMessageSize - 8 * 1024));
+    }
+    return FALLBACK_CHUNK_BYTES;
+  }
+
+  async function beginSendingFile() {
+    if (!currentFile || !connection || !connection.open || senderState !== 'offering') return;
+    senderState = 'sending';
+    ui.sendButton.disabled = true;
+    ui.sendProgressBox.classList.remove('hidden');
+    ui.sendCancel.classList.remove('hidden');
+    ui.sendProgressTitle.textContent = 'ෆයිල් එක යවමින් පවතී';
+    ackedChunks = 0;
+    sentChunks = 0;
+    chunkSize = getSafeChunkSize(connection);
+    totalChunks = Math.ceil(currentFile.size / chunkSize);
+    ackWaiters = [];
+    sendStartedAt = Date.now();
+    setProgress('send', 0, `සූදානම් • ${formatBytes(currentFile.size)} • ${formatBytes(chunkSize)} කැබලි`);
+
+    let resolveComplete;
+    let rejectComplete;
+    const completed = new Promise((resolve, reject) => { resolveComplete = resolve; rejectComplete = reject; });
+    completionResolver = resolveComplete;
+    completionRejecter = rejectComplete;
+
+    try {
+      for (let index = 0; index < totalChunks; index++) {
+        while (sentChunks - ackedChunks >= WINDOW_CHUNKS) await waitForAck(ackedChunks + 1);
+        if (!connection || !connection.open || senderState !== 'sending') throw new Error('සම්බන්ධතාව නතර වුණා.');
+        const start = index * chunkSize;
+        const buffer = await readFilePart(currentFile, start, Math.min(currentFile.size, start + chunkSize));
+        connection.send({ type: 'chunk', index, data: buffer });
+        sentChunks++;
+      }
+      connection.send({ type: 'end', totalChunks });
+      await waitForAck(totalChunks);
+      await Promise.race([completed, new Promise((_, reject) => setTimeout(() => reject(new Error('අවසන් තහවුරු කිරීම ලැබුණේ නැහැ.')), 30000))]);
+    } catch (error) {
+      if (senderState === 'sending') resetSenderTransfer(error.message || 'ෆයිල් යැවීම අසාර්ථක වුණා.');
+    }
+  }
+
+  function queueReceiverMessage(message) {
+    receiveQueue = receiveQueue.then(() => processReceiverMessage(message)).catch((error) => {
+      handleReceiveFailure(error && error.message ? error.message : 'ෆයිල් එක ලබාගැනීමේ දෝෂයක් ඇතිවුණා.');
+    });
+  }
+
+  async function processReceiverMessage(message) {
+    if (!message || typeof message !== 'object') return;
+    if (message.type === 'hello') {
+      if (message.app !== APP_ID || message.version !== APP_VERSION || message.token !== receiverExpectedToken) {
+        connection?.close();
+        return;
+      }
+      receiverHandshake = true;
+      setStatus(ui.receiveStatus, '✅ Send ෆෝන් එක සමඟ සම්බන්ධයි. ෆයිල් එකක් එවන තෙක් රැඳී සිටින්න.', 'success');
+      return;
+    }
+    if (message.type === 'metadata') {
+      if (!receiverHandshake) throw new Error('සම්බන්ධතාව තහවුරු වී නැහැ.');
+      if (receiverState === 'receiving') throw new Error('දැනටමත් ෆයිල් එකක් ලැබෙමින් පවතී.');
+      if (typeof message.filename !== 'string' || !Number.isSafeInteger(message.filesize) || message.filesize < 0) {
+        throw new Error('ලැබුණු ෆයිල් තොරතුරු වලංගු නැහැ.');
+      }
+      incomingInfo = {
+        filename: safeFilename(message.filename),
+        filetype: typeof message.filetype === 'string' ? message.filetype.slice(0, 120) : 'application/octet-stream',
+        filesize: message.filesize
+      };
+      incomingChunks = [];
+      receivedBytes = 0;
+      receivedCount = 0;
+      incomingWritable = null;
+      incomingSaveHandle = null;
+      receiveMode = null;
+      receiverState = 'offered';
+      ui.receiveOffer.classList.remove('hidden');
+      ui.receiveProgressBox.classList.add('hidden');
+      ui.download.classList.add('hidden');
+      ui.incomingFileName.textContent = `📄 ${incomingInfo.filename}`;
+      ui.incomingFileMeta.textContent = `${formatBytes(incomingInfo.filesize)} • ${incomingInfo.filetype || 'File'}`;
+      ui.saveLocation.classList.toggle('hidden', typeof window.showSaveFilePicker !== 'function');
+      setStatus(ui.receiveStatus, '📩 අලුත් ෆයිල් එකක් ලැබී ඇත. ලබාගැනීමේ ක්‍රමය තෝරන්න.', 'success');
+      return;
+    }
+    if (message.type === 'chunk') {
+      if (receiverState !== 'receiving' || !incomingInfo) throw new Error('අනපේක්ෂිත දත්ත කැබැල්ලක් ලැබුණා.');
+      if (message.index !== receivedCount) throw new Error('දත්ත කැබලි අනුපිළිවෙළ වැරදියි.');
+      const bytes = toBytes(message.data);
+      if (!bytes || bytes.byteLength === 0) throw new Error('හිස් හෝ වැරදි දත්ත කැබැල්ලක් ලැබුණා.');
+      if (receivedBytes + bytes.byteLength > incomingInfo.filesize) throw new Error('ලැබුණු දත්ත ප්‍රමාණය ෆයිල් ප්‍රමාණය ඉක්මවා ඇත.');
+
+      if (receiveMode === 'disk' && incomingWritable) await incomingWritable.write(bytes);
+      else incomingChunks.push(bytes);
+
+      receivedBytes += bytes.byteLength;
+      receivedCount++;
+      const percent = incomingInfo.filesize ? receivedBytes / incomingInfo.filesize * 100 : 100;
+      setProgress('receive', percent, `${formatBytes(receivedBytes)} / ${formatBytes(incomingInfo.filesize)} • ${formatSpeed(bytesPerSecond(receivedBytes, receiveStartedAt))}`);
+      setStatus(ui.receiveStatus, `📥 ලැබෙමින් පවතී: ${Math.round(percent)}%`, 'info');
+      if (receivedCount % ACK_EVERY === 0) connection.send({ type: 'ack', count: receivedCount });
+      return;
+    }
+    if (message.type === 'end') {
+      if (receiverState !== 'receiving' || !incomingInfo) throw new Error('ෆයිල් හුවමාරුව අවසන් වීමට පෙර දෝෂයක් ඇතිවුණා.');
+      if (message.totalChunks !== receivedCount || receivedBytes !== incomingInfo.filesize) {
+        throw new Error(`ෆයිල් එක සම්පූර්ණ නැහැ (${formatBytes(receivedBytes)} / ${formatBytes(incomingInfo.filesize)}).`);
+      }
+      if (incomingWritable) {
+        await incomingWritable.close();
+        incomingWritable = null;
+        setStatus(ui.receiveStatus, `✅ සාර්ථකව සුරැකුණා: ${incomingInfo.filename}`, 'success');
+      } else {
+        const blob = new Blob(incomingChunks, { type: incomingInfo.filetype || 'application/octet-stream' });
+        if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+        currentObjectUrl = URL.createObjectURL(blob);
+        ui.download.href = currentObjectUrl;
+        ui.download.download = incomingInfo.filename;
+        ui.download.classList.remove('hidden');
+        setStatus(ui.receiveStatus, `✅ ෆයිල් එක සූදානම්: ${incomingInfo.filename}. Download බොත්තම ඔබන්න.`, 'success');
+      }
+      incomingChunks = [];
+      receiverState = 'idle';
+      ui.receiveOffer.classList.add('hidden');
+      ui.receiveCancel.classList.add('hidden');
+      ui.receiveProgressTitle.textContent = '✅ ලැබී අවසන්';
+      setProgress('receive', 100, `${formatBytes(receivedBytes)} • සම්පූර්ණයි`, '✅ ලැබී අවසන්');
+      connection.send({ type: 'ack', count: receivedCount });
+      connection.send({ type: 'complete', filename: incomingInfo.filename });
+      return;
+    }
+    if (message.type === 'cancel') {
+      await abortIncomingWrite();
+      resetReceiverTransfer('Send ෆෝන් එක හුවමාරුව නතර කළා.');
+      return;
+    }
+    if (message.type === 'error') {
+      await abortIncomingWrite();
+      resetReceiverTransfer(message.message || 'Send ෆෝන් එකේ දෝෂයක් ඇතිවුණා.');
+    }
+  }
+
+  function toBytes(value) {
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    return null;
+  }
+
+  async function acceptWithSavePicker() {
+    if (!incomingInfo || receiverState !== 'offered') return;
+    try {
+      const handle = await window.showSaveFilePicker({ suggestedName: incomingInfo.filename });
+      const writable = await handle.createWritable();
+      incomingSaveHandle = handle;
+      incomingWritable = writable;
+      receiveMode = 'disk';
+      beginReceiving();
+    } catch (error) {
+      if (error && error.name === 'AbortError') {
+        setStatus(ui.receiveStatus, 'Save ස්ථානය තෝරාගැනීම අවලංගු කළා. ෆයිල් එක තවම ආරම්භ කර නැහැ.', 'info');
+      } else {
+        setStatus(ui.receiveStatus, `Save ස්ථානය සකස් කළ නොහැක: ${error.message || error}`, 'error');
+      }
+    }
+  }
+
+  function acceptInMemory() {
+    if (!incomingInfo || receiverState !== 'offered') return;
+    if (incomingInfo.filesize > LARGE_MEMORY_WARNING) {
+      const accepted = window.confirm(`මෙම ෆයිල් එක ${formatBytes(incomingInfo.filesize)} වේ. මෙම ක්‍රමය බ්‍රවුසරයේ මතකය භාවිත කරන නිසා දුරකථනයේ මතකය ප්‍රමාණවත් නොවිය හැක. ඉදිරියට යන්නද?`);
+      if (!accepted) return;
+    }
+    receiveMode = 'memory';
+    beginReceiving();
+  }
+
+  function beginReceiving() {
+    receiverState = 'receiving';
+    receiveStartedAt = Date.now();
+    ui.receiveOffer.classList.add('hidden');
+    ui.receiveProgressBox.classList.remove('hidden');
+    ui.receiveCancel.classList.remove('hidden');
+    ui.receiveProgressTitle.textContent = 'ෆයිල් එක ලැබෙමින් පවතී';
+    setProgress('receive', 0, `සූදානම් • ${formatBytes(incomingInfo.filesize)}`);
+    setStatus(ui.receiveStatus, '📥 ෆයිල් එක ලැබීම ආරම්භ වුණා...', 'info');
+    connection.send({ type: 'ready' });
+  }
+
+  async function abortIncomingWrite() {
+    if (incomingWritable) {
+      try { await incomingWritable.abort(); } catch (_) {}
+      incomingWritable = null;
+    }
+    incomingChunks = [];
+  }
+
+  function resetSenderTransfer(message) {
+    senderState = 'idle';
+    ui.sendButton.disabled = false;
+    ui.sendCancel.classList.add('hidden');
+    if (completionRejecter) completionRejecter(new Error(message));
+    completionResolver = null;
+    completionRejecter = null;
+    for (const waiter of ackWaiters) waiter.reject(new Error(message));
+    ackWaiters = [];
+    setStatus(ui.sendStatus, message, 'error');
+  }
+
+  async function resetReceiverTransfer(message) {
+    receiverState = 'idle';
+    incomingChunks = [];
+    ui.receiveOffer.classList.add('hidden');
+    ui.receiveCancel.classList.add('hidden');
+    ui.receiveProgressBox.classList.add('hidden');
+    setStatus(ui.receiveStatus, message, 'error');
+  }
+
+  function handleReceiveFailure(message) {
+    try { if (connection && connection.open) connection.send({ type: 'error', message }); } catch (_) {}
+    abortIncomingWrite().finally(() => resetReceiverTransfer(message));
+  }
+
+  function handleConnectionClosed(direction) {
+    if (direction === 'send') {
+      senderHandshake = false;
+      ui.fileArea.classList.add('hidden');
+      if (senderState !== 'idle') resetSenderTransfer('අනෙක් ෆෝන් එකෙන් සම්බන්ධතාවය විසන්ධි වුණා.');
+      else setStatus(ui.sendStatus, 'සම්බන්ධතාවය විසන්ධි වුණා. අලුත් QR කේතයක් සාදා නැවත සම්බන්ධ වන්න.', 'error');
+    } else {
+      receiverHandshake = false;
+      if (receiverState !== 'idle') {
+        abortIncomingWrite().finally(() => resetReceiverTransfer('Send ෆෝන් එකෙන් සම්බන්ධතාවය විසන්ධි වුණා.'));
+      }
+      else setStatus(ui.receiveStatus, 'සම්බන්ධතාවය විසන්ධි වුණා.', 'error');
+    }
+    connection = null;
+  }
+
+  function handleConnectionError(error, direction) {
+    const message = error && error.message ? error.message : 'connection error';
+    if (direction === 'send') setStatus(ui.sendStatus, `සම්බන්ධතා දෝෂයක්: ${message}`, 'error');
+    else setStatus(ui.receiveStatus, `සම්බන්ධතා දෝෂයක්: ${message}`, 'error');
+  }
+
+  function cancelFromSender() {
+    if (connection && connection.open) {
+      try { connection.send({ type: 'cancel' }); } catch (_) {}
+    }
+    resetSenderTransfer('ඔබ හුවමාරුව නතර කළා.');
+  }
+
+  async function cancelFromReceiver() {
+    if (connection && connection.open) {
+      try { connection.send({ type: 'cancel' }); } catch (_) {}
+    }
+    await abortIncomingWrite();
+    resetReceiverTransfer('ඔබ හුවමාරුව නතර කළා.');
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    if (senderState !== 'idle') {
+      setStatus(ui.sendStatus, 'දැනට ෆයිල් හුවමාරුවක් ක්‍රියාත්මකයි. එය අවසන් වන තෙක් රැඳී සිටින්න.', 'error');
+      return;
+    }
+    currentFile = file;
+    ui.fileName.textContent = `📄 ${file.name}`;
+    ui.fileSize.textContent = `${formatBytes(file.size)}${file.type ? ` • ${file.type}` : ''}`;
+    ui.selectedFileBox.classList.remove('hidden');
+    ui.sendProgressBox.classList.add('hidden');
+    ui.sendButton.disabled = !senderHandshake;
+    setStatus(ui.sendStatus, senderHandshake ? 'ෆයිල් එක සූදානම්. යැවීම ආරම්භ කරන්න.' : 'ෆයිල් එක තෝරාගත්තා. අනෙක් ෆෝන් එක සම්බන්ධ වන තෙක් රැඳී සිටින්න.', 'info');
+  }
+
+  function startFileTransfer() {
+    if (!currentFile) {
+      setStatus(ui.sendStatus, 'කරුණාකර මුලින් ෆයිල් එකක් තෝරන්න.', 'error');
+      return;
+    }
+    if (!connection || !connection.open || !senderHandshake) {
+      setStatus(ui.sendStatus, 'අනෙක් ෆෝන් එක තවම සම්බන්ධ වී නැහැ.', 'error');
+      return;
+    }
+    if (senderState !== 'idle') return;
+    senderState = 'offering';
+    ui.sendButton.disabled = true;
+    ui.sendProgressBox.classList.remove('hidden');
+    ui.sendCancel.classList.remove('hidden');
+    ui.sendProgressTitle.textContent = 'ලැබෙන ෆෝන් එකේ අවසරය බලාපොරොත්තු වේ';
+    setProgress('send', 0, `${formatBytes(currentFile.size)} • අනෙක් ෆෝන් එකෙන් Accept කරන්න.`);
+    try {
+      connection.send({
+        type: 'metadata',
+        filename: safeFilename(currentFile.name),
+        filetype: currentFile.type || 'application/octet-stream',
+        filesize: currentFile.size
+      });
+    } catch (error) {
+      resetSenderTransfer(error.message || 'ෆයිල් තොරතුරු යැවිය නොහැක.');
+    }
+  }
+
+  async function goBack() {
+    await stopScanner();
+    if (connection) {
+      try { connection.close(); } catch (_) {}
+      connection = null;
+    }
+    await abortIncomingWrite();
+    if (currentObjectUrl) {
+      URL.revokeObjectURL(currentObjectUrl);
+      currentObjectUrl = null;
+    }
+    currentFile = null;
+    sessionToken = null;
+    senderHandshake = false;
+    receiverHandshake = false;
+    receiverExpectedToken = null;
+    senderState = 'idle';
+    receiverState = 'idle';
+    ui.qr.innerHTML = '';
+    ui.fileArea.classList.add('hidden');
+    ui.selectedFileBox.classList.add('hidden');
+    ui.sendProgressBox.classList.add('hidden');
+    ui.receiveOffer.classList.add('hidden');
+    ui.receiveProgressBox.classList.add('hidden');
+    ui.download.classList.add('hidden');
+    ui.fileInput.value = '';
+    showScreen('menu');
+    await releaseWakeLock();
+  }
+
+  ui.startSend.addEventListener('click', startSend);
+  ui.startReceive.addEventListener('click', startReceive);
+  $('send-back').addEventListener('click', goBack);
+  $('receive-back').addEventListener('click', goBack);
+  ui.fileInput.addEventListener('change', (event) => handleFile(event.target.files && event.target.files[0]));
+  ui.sendButton.addEventListener('click', startFileTransfer);
+  ui.sendCancel.addEventListener('click', cancelFromSender);
+  ui.receiveCancel.addEventListener('click', cancelFromReceiver);
+  ui.saveLocation.addEventListener('click', acceptWithSavePicker);
+  ui.receiveMemory.addEventListener('click', acceptInMemory);
+
+  ui.dropArea.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    ui.dropArea.classList.add('dragging');
+  });
+  ui.dropArea.addEventListener('dragleave', () => ui.dropArea.classList.remove('dragging'));
+  ui.dropArea.addEventListener('drop', (event) => {
+    event.preventDefault();
+    ui.dropArea.classList.remove('dragging');
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  if (typeof window.showSaveFilePicker !== 'function') ui.saveLocation.classList.add('hidden');
+  setStatus(ui.globalStatus, 'Peer සම්බන්ධතාව සූදානම් කරමින්...', 'info');
+  createPeer();
+})();
 </script>
-
 </body>
 </html>
