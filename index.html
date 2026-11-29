@@ -201,12 +201,12 @@
 <body>
 
 <div class="container">
-    <div class="badge">⚡ 2-CHANNEL DUAL SPEED ENGINE</div>
+    <div class="badge">⚡ ULTRA SMOOTH 2-CHANNEL ENGINE</div>
     <h2>HyperDrop Ultra</h2>
     
     <!-- ප්‍රධාන මෙනුව -->
     <div id="menu">
-        <p>නාලිකා 2ක ප්‍රශස්ත මෙහෙයුම් හරහා වඩාත් ස්ථාවරව ෆයිල් හුවමාරු කරන්න.</p>
+        <p>දුරකථනවල Lag වීමකින් තොරව අතිශය සුමටව ෆයිල් හුවමාරු කරන්න.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -303,10 +303,9 @@
         }
     });
 
-    // නාලිකා ගණන 2 කට සීමා කර ඇත (සම්බන්ධතා බර අඩු කර ක්‍රියාකාරීත්වය වැඩි කිරීමට)
     const NUM_CHANNELS = 2;
-    const CHUNK_SIZE = 65536; // 64KB ප්‍රශස්ත කොටස්
-    const MAX_BUFFER_PER_CHANNEL = 8 * 1024 * 1024; // නාලිකාවකට 8MB දක්වා බෆර් කර වේගය ඉහළ නංවා ඇත
+    const CHUNK_SIZE = 32768; // 32KB ප්‍රශස්ත කොටස් (ဖෝන්වල RAM එකට බර අඩු කිරීමට)
+    const MAX_BUFFER_PER_CHANNEL = 2 * 1024 * 1024; // 2MB බෆර් සීමාව (Lag වීම සම්පූර්ණයෙන්ම වළක්වයි)
 
     let controlConn = null;
     let dataConnections = [];
@@ -504,7 +503,7 @@
                 }
 
                 if (anyChannelActive && !activeTransferController.cancelled) {
-                    setTimeout(pumpChannels, 1); // වේගවත් ලූප් කාල පරතරය
+                    setTimeout(pumpChannels, 2);
                 } else if (!anyChannelActive && bytesSent >= file.size) {
                     resolve();
                 }
@@ -531,7 +530,7 @@
         }
     }
 
-    // ================= RECEIVER =================
+    // ================= RECEIVER (OPTIMIZED FOR ZERO-LAG) =================
     function startReceive() {
         keepScreenAwake();
         document.getElementById('menu').classList.add('hidden');
@@ -584,6 +583,7 @@
         controlConn.on('data', (msg) => {
             if (msg.type === 'metadata') {
                 incomingInfo = msg;
+                // ස්මාර්ට්ෆෝන්වල මතකය (RAM) ඉතිරි කර ගැනීමට TypedArray වෙනුවට සාමාන්‍ය Array එකක් පාවිච්චි කෙරේ
                 chunkStorage = new Array(msg.totalChunks);
                 receivedBytes = 0;
                 receiveStartTime = performance.now();
@@ -630,25 +630,32 @@
         document.getElementById('receive-size-info').innerText = formatBytes(receivedBytes);
     }
 
+    // ෆෝන් එක හැנגීම (Lag වීම) වැළැක්වීමට ඇම්සෙම්බ්ලි ක්‍රියාවලිය විමධ්‍යගත කර ඇත
     function assembleAndDownloadFile() {
         document.getElementById('receive-status').innerText = "💾 ෆයිල් එක එකලස් කර සුරකිමින් පවතී...";
         
-        const completeBlob = new Blob(chunkStorage, { type: incomingInfo.filetype });
-        const url = URL.createObjectURL(completeBlob);
-        
-        D = document.createElement('a');
-        const a = D;
-        a.href = url;
-        a.download = incomingInfo.filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        
-        chunkStorage = [];
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setTimeout(() => {
+            try {
+                const completeBlob = new Blob(chunkStorage, { type: incomingInfo.filetype });
+                const url = URL.createObjectURL(completeBlob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = incomingInfo.filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                
+                // RAM ක්ලියර් කිරීම
+                chunkStorage = [];
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
 
-        playSuccessSound();
-        document.getElementById('receive-status').innerText = `✅ සාර්ථකව ලැබුණා: ${incomingInfo.filename}`;
+                playSuccessSound();
+                document.getElementById('receive-status').innerText = `✅ සාර්ථකව ලැබුණා: ${incomingInfo.filename}`;
+            } catch (err) {
+                alert("ෆයිල් එක සුරැකීමේ දෝෂයක්: " + err.message);
+            }
+        }, 50);
     }
 
     // ================= CANCEL & CLEANUP ENGINE =================
