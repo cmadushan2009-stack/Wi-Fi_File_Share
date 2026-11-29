@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 HyperDrop Smart-Sync</title>
+    <title>🚀 HyperDrop - Working & Stable P2P</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -151,18 +151,18 @@
 
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 8px;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
             margin-top: 12px;
         }
         .stat-card {
             background: var(--surface);
-            padding: 10px 6px;
+            padding: 10px;
             border-radius: 12px;
             border: 1px solid rgba(255,255,255,0.05);
         }
-        .stat-val { font-size: 15px; font-weight: 700; color: #38bdf8; }
-        .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+        .stat-val { font-size: 16px; font-weight: 700; color: #38bdf8; }
+        .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
 
         .progress-container {
             width: 100%;
@@ -177,9 +177,7 @@
         .progress-bar {
             width: 0%;
             height: 100%;
-            background: linear-gradient(90deg, #2563eb, #38bdf8, #818cf8);
-            background-size: 200% 100%;
-            animation: gradientShift 2s linear infinite;
+            background: linear-gradient(90deg, #2563eb, #38bdf8);
             text-align: center;
             line-height: 30px;
             color: white;
@@ -188,25 +186,18 @@
             transition: width 0.05s linear;
         }
         .progress-bar.receive {
-            background: linear-gradient(90deg, #059669, #10b981, #34d399);
-            background-size: 200% 100%;
-        }
-
-        @keyframes gradientShift {
-            0% { background-position: 100% 0%; }
-            100% { background-position: -100% 0%; }
+            background: linear-gradient(90deg, #059669, #10b981);
         }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <div class="badge" id="engine-badge">⚡ SMART-SYNC ENGINE</div>
+    <div class="badge">⚡ STABLE & FAST ENGINE</div>
     <h2>HyperDrop</h2>
     
-    <!-- ප්‍රධාන මෙනුව -->
     <div id="menu">
-        <p>ෆෝන් එකේ හැකියාවට අනුව නාලිකා ස්වයංක්‍රීයව සකස් වන (Smart Scaling) ක්‍රමය.</p>
+        <p>Wi-Fi හරහා ඉතා ස්ථාවරව සහ වේගයෙන් ෆයිල් හුවමාරු කරගන්න.</p>
         <button class="send-btn" onclick="startSend()">📤 Send (ෆයිල් යවන්න)</button>
         <button class="receive-btn" onclick="startReceive()">📥 Receive (ෆයිල් ලබාගන්න)</button>
     </div>
@@ -220,8 +211,8 @@
         </div>
         
         <div id="file-transfer-area" class="hidden">
-            <div class="status-box" id="connection-status-box" style="background: rgba(16, 185, 129, 0.12); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.25);">
-                ✅ ස්මාර්ට් සම්බන්ධතාවය සක්‍රීයයි!
+            <div class="status-box" style="background: rgba(16, 185, 129, 0.12); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.25);">
+                ✅ සම්බන්ධතාවය සාර්ථකයි!
             </div>
             
             <div class="file-drop-area" id="drop-area">
@@ -232,7 +223,7 @@
             
             <div id="selected-file-box" class="hidden">
                 <div class="file-info" id="file-name-display"></div>
-                <button class="send-btn" id="send-action-btn" onclick="startParallelQueue()">🚀 උපරිම වේගයෙන් යවන්න</button>
+                <button class="send-btn" id="send-action-btn" onclick="startQueue()">🚀 යවන්න පටන් ගන්න</button>
                 <button class="cancel-btn" id="reset-btn" onclick="resetFileSelection()">❌ වෙනත් ෆයිල් තෝරන්න</button>
             </div>
 
@@ -248,10 +239,6 @@
                     <div class="stat-card">
                         <div class="stat-val" id="send-eta">--</div>
                         <div class="stat-label">ඉතිරි කාලය</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-val" id="send-channels">--</div>
-                        <div class="stat-label">නාලිකා</div>
                     </div>
                 </div>
                 <button class="cancel-btn" style="margin-top: 15px;" onclick="cancelActiveTransfer('sender')">🛑 යැවීම නවත්වන්න (Cancel)</button>
@@ -281,10 +268,6 @@
                     <div class="stat-val" id="receive-size-info" style="color: #34d399;">0 MB</div>
                     <div class="stat-label">ප්‍රමාණය</div>
                 </div>
-                <div class="stat-card">
-                    <div class="stat-val" id="receive-eta" style="color: #34d399;">--</div>
-                    <div class="stat-label">ඉතිරි කාලය</div>
-                </div>
             </div>
             <button class="cancel-btn" style="margin-top: 15px;" onclick="cancelActiveTransfer('receiver')">🛑 ලැබීම නවත්වන්න (Cancel & Delete)</button>
         </div>
@@ -302,34 +285,14 @@
         }
     });
 
-    // Smart Device Performance Detection (RAM / CPU Cores)
-    const deviceMemory = navigator.deviceMemory || 4; // Default to 4GB if not supported
-    const hardwareConcurrency = navigator.hardwareConcurrency || 4; // CPU Cores
-
-    // Dynamically set channels: Low-end = 2, Mid-range = 4, High-end = 8
-    let TARGET_CHANNELS = 4;
-    if (deviceMemory >= 8 && hardwareConcurrency >= 6) {
-        TARGET_CHANNELS = 8; // Flagship phones
-    } else if (deviceMemory <= 3 || hardwareConcurrency <= 3) {
-        TARGET_CHANNELS = 2; // Budget/Older phones
-    }
-
-    const CHUNK_SIZE = 65536; // 64KB
-    const MAX_BUFFER_PER_CHANNEL = 4 * 1024 * 1024;
-
-    let controlConn = null;
-    let dataConnections = [];
+    const CHUNK_SIZE = 64 * 1024; // 64KB Stable Chunk Size
+    let conn = null;
     let html5QrcodeScanner = null;
     let isPeerReady = false;
 
     let fileQueue = [];
     let isTransferring = false;
     let activeTransferController = { cancelled: false };
-
-    // Display detected channels on UI badge
-    document.addEventListener("DOMContentLoaded", () => {
-        document.getElementById('engine-badge').innerText = `⚡ SMART-SYNC (${TARGET_CHANNELS} CHANNELS)`;
-    });
 
     function playSuccessSound() {
         try {
@@ -377,42 +340,27 @@
         document.getElementById('send-status').innerText = "✅ QR කේතය සූදානම්! Scan කරන්න.";
         document.getElementById('qrcode').innerHTML = "";
         new QRCode(document.getElementById("qrcode"), { 
-            text: id + "|" + TARGET_CHANNELS, width: 195, height: 195, // Pass requested channels via QR metadata
+            text: id, width: 195, height: 195,
             colorDark : "#090d16", colorLight : "#ffffff",
             correctLevel : QRCode.CorrectLevel.L
         });
 
-        peer.on('connection', (conn) => {
-            if (conn.label === 'control') {
-                controlConn = conn;
-                controlConn.on('data', (msg) => {
-                    if (msg.type === 'cancel-transfer') {
-                        handleRemoteCancel('sender');
-                    } else if (msg.type === 'progress-sync') {
-                        updateSenderSyncUI(msg.percent, msg.bytesReceived, msg.totalBytes, msg.speedMBs, msg.eta, msg.fileNum, msg.totalFiles);
-                    }
-                });
-                controlConn.on('close', () => { alert("උපාංගය විසන්ධි විය!"); location.reload(); });
-            } else if (conn.label.startsWith('data-')) {
-                dataConnections.push(conn);
-                if (dataConnections.length === TARGET_CHANNELS) {
-                    document.getElementById('qr-container').classList.add('hidden');
-                    document.getElementById('file-transfer-area').classList.remove('hidden');
-                    document.getElementById('send-channels').innerText = TARGET_CHANNELS + 'x';
+        peer.on('connection', (connection) => {
+            conn = connection;
+            conn.on('open', () => {
+                document.getElementById('qr-container').classList.add('hidden');
+                document.getElementById('file-transfer-area').classList.remove('hidden');
+            });
+            conn.on('data', (msg) => {
+                if (msg.type === 'progress-sync') {
+                    updateSenderSyncUI(msg.percent, msg.speedMBs, msg.eta, msg.fileNum, msg.totalFiles);
+                } else if (msg.type === 'cancel-transfer') {
+                    handleRemoteCancel('sender');
                 }
-            }
+            });
+            conn.on('close', () => { alert("උපාංගය විසන්ධි විය!"); location.reload(); });
         });
     }
-
-    const dropArea = document.getElementById('drop-area');
-    ['dragenter', 'dragover'].forEach(ev => dropArea.addEventListener(ev, e => { e.preventDefault(); dropArea.classList.add('dragover'); }));
-    ['dragleave', 'drop'].forEach(ev => dropArea.addEventListener(ev, e => { e.preventDefault(); dropArea.classList.remove('dragover'); }));
-    dropArea.addEventListener('drop', e => {
-        if (e.dataTransfer.files.length) {
-            document.getElementById('file-input').files = e.dataTransfer.files;
-            handleFileSelect(document.getElementById('file-input'));
-        }
-    });
 
     function handleFileSelect(input) {
         if (input.files && input.files.length > 0) {
@@ -436,7 +384,7 @@
         document.getElementById('send-progress-wrapper').classList.add('hidden');
     }
 
-    async function startParallelQueue() {
+    async function startQueue() {
         if (fileQueue.length === 0 || isTransferring) return;
         
         isTransferring = true;
@@ -447,7 +395,7 @@
 
         for (let i = 0; i < fileQueue.length; i++) {
             if (activeTransferController.cancelled) break;
-            await sendFileParallel(fileQueue[i], i + 1, fileQueue.length);
+            await sendSingleFileSynced(fileQueue[i], i + 1, fileQueue.length);
         }
 
         isTransferring = false;
@@ -460,75 +408,56 @@
         resetFileSelection();
     }
 
-    function sendFileParallel(file, fileNum, totalFiles) {
+    function sendSingleFileSynced(file, fileNum, totalFiles) {
         return new Promise((resolve) => {
-            const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
-            
-            controlConn.send({
+            conn.send({
                 type: 'metadata',
                 filename: file.name,
                 filetype: file.type,
                 filesize: file.size,
-                totalChunks: totalChunks,
                 fileNum: fileNum,
                 totalFiles: totalFiles
             });
 
-            let nextChunkIndex = 0;
+            let offset = 0;
 
-            function pumpChannels() {
+            function sendSlice() {
                 if (activeTransferController.cancelled) {
                     resolve();
                     return;
                 }
 
-                let anyChannelActive = false;
+                if (offset < file.size) {
+                    const slice = file.slice(offset, offset + CHUNK_SIZE);
+                    const reader = new FileReader();
 
-                for (let chIdx = 0; chIdx < TARGET_CHANNELS; chIdx++) {
-                    const conn = dataConnections[chIdx];
-                    if (!conn) continue;
-                    const dc = conn.dataChannel;
+                    reader.onload = function(e) {
+                        if (activeTransferController.cancelled) {
+                            resolve();
+                            return;
+                        }
+                        conn.send(e.target.result);
+                        offset += e.target.result.byteLength;
 
-                    while (nextChunkIndex < totalChunks && dc.bufferedAmount < MAX_BUFFER_PER_CHANNEL) {
-                        if (activeTransferController.cancelled) break;
-                        const currentIdx = nextChunkIndex++;
-                        const start = currentIdx * CHUNK_SIZE;
-                        const end = Math.min(start + CHUNK_SIZE, file.size);
-                        const slice = file.slice(start, end);
-
-                        slice.arrayBuffer().then(buffer => {
-                            if (activeTransferController.cancelled) return;
-                            const packet = new ArrayBuffer(4 + buffer.byteLength);
-                            new DataView(packet).setUint32(0, currentIdx, true);
-                            new Uint8Array(packet, 4).set(new Uint8Array(buffer));
-
-                            conn.send(packet);
-
-                            if (nextChunkIndex >= totalChunks) {
-                                const drainInterval = setInterval(() => {
-                                    const totalBuffered = dataConnections.reduce((sum, c) => sum + c.dataChannel.bufferedAmount, 0);
-                                    if (totalBuffered === 0 || activeTransferController.cancelled) {
-                                        clearInterval(drainInterval);
-                                        if (!activeTransferController.cancelled) controlConn.send({ type: 'end' });
-                                        resolve();
-                                    }
-                                }, 20);
-                            }
-                        });
-                    }
-                    if (nextChunkIndex < totalChunks) anyChannelActive = true;
-                }
-
-                if (anyChannelActive && !activeTransferController.cancelled) {
-                    setTimeout(pumpChannels, 2);
+                        // Flow control check to prevent buffer overflow
+                        if (conn.dataChannel && conn.dataChannel.bufferedAmount > 2 * 1024 * 1024) {
+                            setTimeout(sendSlice, 20);
+                        } else {
+                            setTimeout(sendSlice, 2);
+                        }
+                    };
+                    reader.readAsArrayBuffer(slice);
+                } else {
+                    conn.send({ type: 'end' });
+                    resolve();
                 }
             }
 
-            pumpChannels();
+            sendSlice();
         });
     }
 
-    function updateSenderSyncUI(percent, bytesReceived, totalBytes, speedMBs, eta, fileNum, totalFiles) {
+    function updateSenderSyncUI(percent, speedMBs, eta, fileNum, totalFiles) {
         const pBar = document.getElementById('send-progress-bar');
         pBar.style.width = percent + '%';
         pBar.innerText = `(${fileNum}/${totalFiles}) ${percent}%`;
@@ -555,141 +484,104 @@
 
     function onScanSuccess(decodedText) {
         html5QrcodeScanner.stop().then(() => document.getElementById('scanner-container').classList.add('hidden'));
-        document.getElementById('receive-status').innerText = "උපාංගයේ හැකියාවන් පරීක්ෂා කර සම්බන්ධ වෙමින් පවතී... ⏳";
+        document.getElementById('receive-status').innerText = "සම්බන්ධතාවය ගොඩනගමින් පවතී... ⏳";
         
-        let parts = decodedText.split('|');
-        let targetId = parts[0];
-        let senderChannels = parts[1] ? parseInt(parts[1]) : TARGET_CHANNELS;
-
-        // Take the minimum of sender and receiver channels for compatibility
-        TARGET_CHANNELS = Math.min(TARGET_CHANNELS, senderChannels);
-
-        if (isPeerReady) connectToPeer(targetId);
-        else peer.on('open', () => connectToPeer(targetId));
+        if (isPeerReady) connectToPeer(decodedText);
+        else peer.on('open', () => connectToPeer(decodedText));
     }
 
     let incomingInfo = {};
-    let chunkStorage = [];
-    let receivedChunksCount = 0;
+    let receivedChunks = [];
+    let receivedBytes = 0;
     let receiveStartTime = 0;
 
     function connectToPeer(targetId) {
-        controlConn = peer.connect(targetId, { label: 'control', reliable: true });
-        
-        controlConn.on('open', () => {
-            let connectedCount = 0;
-            for (let i = 0; i < TARGET_CHANNELS; i++) {
-                const dConn = peer.connect(targetId, { label: `data-${i}`, reliable: true });
-                dConn.on('open', () => {
-                    connectedCount++;
-                    if (connectedCount === TARGET_CHANNELS) {
-                        const statusBox = document.getElementById('receive-status');
-                        statusBox.innerText = `🎉 නාලිකා ${TARGET_CHANNELS} ක් සක්‍රීයයි! ෆයිල් ලැබෙන තෙක් රැඳී සිටී...`;
-                        statusBox.style.background = "rgba(16, 185, 129, 0.12)";
-                        statusBox.style.color = "#6ee7b7";
-                    }
-                });
-                dConn.on('data', handleIncomingPacket);
-                dataConnections.push(dConn);
-            }
+        conn = peer.connect(targetId, { reliable: true });
+
+        conn.on('open', () => {
+            const statusBox = document.getElementById('receive-status');
+            statusBox.innerText = "🎉 සම්බන්ධ විය! ෆයිල් ලැබෙන තෙක් රැඳී සිටී...";
+            statusBox.style.background = "rgba(16, 185, 129, 0.12)";
+            statusBox.style.color = "#6ee7b7";
         });
 
-        controlConn.on('data', (msg) => {
-            if (msg.type === 'metadata') {
-                incomingInfo = msg;
-                chunkStorage = new Array(msg.totalChunks);
-                receivedChunksCount = 0;
+        conn.on('data', (data) => {
+            if (data instanceof ArrayBuffer || data instanceof Uint8Array || data instanceof Blob) {
+                receivedChunks.push(data);
+                receivedBytes += (data.byteLength || data.size);
+
+                const percent = Math.min(100, Math.round((receivedBytes / incomingInfo.filesize) * 100));
+                const pBar = document.getElementById('receive-progress-bar');
+                pBar.style.width = percent + '%';
+                pBar.innerText = `${percent}%`;
+
+                const elapsed = (performance.now() - receiveStartTime) / 1000;
+                let speedMBs = "0.00";
+                let eta = 0;
+
+                if (elapsed > 0.05) {
+                    const speedBps = receivedBytes / elapsed;
+                    speedMBs = (speedBps / (1024 * 1024)).toFixed(2);
+                    document.getElementById('receive-speed').innerText = `${speedMBs} MB/s`;
+
+                    eta = Math.ceil((incomingInfo.filesize - receivedBytes) / speedBps);
+                    document.getElementById('receive-eta').innerText = eta > 0 ? `${eta}s` : '0s';
+                }
+                document.getElementById('receive-size-info').innerText = formatBytes(receivedBytes);
+
+                // Send precise progress back to Sender for exact UI sync
+                if (conn && conn.open) {
+                    conn.send({
+                        type: 'progress-sync',
+                        percent: percent,
+                        speedMBs: speedMBs,
+                        eta: eta,
+                        fileNum: incomingInfo.fileNum,
+                        totalFiles: incomingInfo.totalFiles
+                    });
+                }
+            } 
+            else if (data && data.type === 'metadata') {
+                incomingInfo = data;
+                receivedChunks = [];
+                receivedBytes = 0;
                 receiveStartTime = performance.now();
 
                 document.getElementById('receive-progress-wrapper').classList.remove('hidden');
                 document.getElementById('receive-status').innerText = 
-                    `📥 ලැබෙමින් පවතී (${msg.fileNum}/${msg.totalFiles}): ${msg.filename}`;
+                    `📥 ලැබෙමින් පවතී (${data.fileNum}/${data.totalFiles}): ${data.filename}`;
             } 
-            else if (msg.type === 'end') {
-                assembleAndDownloadFile();
+            else if (data && data.type === 'end') {
+                document.getElementById('receive-status').innerText = "💾 ෆයිල් එක එකලස් කර සුරකිමින් පවතී...";
+                
+                const completeBlob = new Blob(receivedChunks, { type: incomingInfo.filetype });
+                const url = URL.createObjectURL(completeBlob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = incomingInfo.filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                
+                receivedChunks = [];
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+                playSuccessSound();
+                document.getElementById('receive-status').innerText = `✅ සාර්ථකව ලැබුණා: ${incomingInfo.filename}`;
             }
-            else if (msg.type === 'cancel-transfer') {
+            else if (data && data.type === 'cancel-transfer') {
                 handleRemoteCancel('receiver');
             }
         });
 
-        controlConn.on('close', () => { alert("සම්බන්ධතාවය විසන්ධි විය!"); location.reload(); });
-    }
-
-    function handleIncomingPacket(packet) {
-        if (!chunkStorage || chunkStorage.length === 0) return;
-
-        const buffer = packet instanceof ArrayBuffer ? packet : packet.buffer;
-        const chunkIndex = new DataView(buffer).getUint32(0, true);
-        const payload = buffer.slice(4);
-
-        if (!chunkStorage[chunkIndex]) {
-            chunkStorage[chunkIndex] = payload;
-            receivedChunksCount++;
-        }
-
-        const currentBytesReceived = receivedChunksCount * CHUNK_SIZE;
-        const boundedBytes = Math.min(incomingInfo.filesize, currentBytesReceived);
-        const percent = Math.min(100, Math.round((receivedChunksCount / incomingInfo.totalChunks) * 100));
-
-        // Receiver UI Update
-        const pBar = document.getElementById('receive-progress-bar');
-        pBar.style.width = percent + '%';
-        pBar.innerText = `${percent}%`;
-
-        const elapsed = (performance.now() - receiveStartTime) / 1000;
-        let speedMBs = "0.00";
-        let eta = 0;
-
-        if (elapsed > 0.05) {
-            const speedBps = boundedBytes / elapsed;
-            speedMBs = (speedBps / (1024 * 1024)).toFixed(2);
-            document.getElementById('receive-speed').innerText = `${speedMBs} MB/s`;
-
-            eta = Math.ceil((incomingInfo.filesize - boundedBytes) / speedBps);
-            document.getElementById('receive-eta').innerText = eta > 0 ? `${eta}s` : '0s';
-        }
-        document.getElementById('receive-size-info').innerText = formatBytes(boundedBytes);
-
-        // Sync Progress back to Sender in real-time
-        if (controlConn && controlConn.open) {
-            controlConn.send({
-                type: 'progress-sync',
-                percent: percent,
-                bytesReceived: boundedBytes,
-                totalBytes: incomingInfo.filesize,
-                speedMBs: speedMBs,
-                eta: eta,
-                fileNum: incomingInfo.fileNum,
-                totalFiles: incomingInfo.totalFiles
-            });
-        }
-    }
-
-    function assembleAndDownloadFile() {
-        document.getElementById('receive-status').innerText = "💾 ෆයිල් එක එකලස් කර සුරකිමින් පවතී...";
-        
-        const completeBlob = new Blob(chunkStorage, { type: incomingInfo.filetype });
-        const url = URL.createObjectURL(completeBlob);
-        
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = incomingInfo.filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        
-        chunkStorage = [];
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-
-        playSuccessSound();
-        document.getElementById('receive-status').innerText = `✅ සාර්ථකව ලැබුණා: ${incomingInfo.filename}`;
+        conn.on('close', () => { alert("සම්බන්ධතාවය විසන්ධි විය!"); location.reload(); });
     }
 
     // ================= CANCEL & CLEANUP =================
     function cancelActiveTransfer(role) {
-        if (controlConn && controlConn.open) {
-            controlConn.send({ type: 'cancel-transfer' });
+        if (conn && conn.open) {
+            conn.send({ type: 'cancel-transfer' });
         }
         executeCleanup(role, "🛑 හුවමාරුව අවලංගු (Cancel) කරන ලදී.");
     }
@@ -700,10 +592,10 @@
 
     function executeCleanup(role, message) {
         activeTransferController.cancelled = true;
-        chunkStorage = [];
+        receivedChunks = [];
         fileQueue = [];
         incomingInfo = {};
-        receivedChunksCount = 0;
+        receivedBytes = 0;
 
         if (role === 'sender') {
             document.getElementById('send-status').innerText = message;
@@ -716,7 +608,7 @@
             document.getElementById('receive-progress-wrapper').classList.add('hidden');
         }
 
-        (message);
+        alert(message);
     }
 </script>
 
