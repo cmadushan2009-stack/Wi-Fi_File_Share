@@ -3,21 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share - High Speed & Crash-Free</title>
-    <!-- PeerJS for WebRTC Data Channel -->
-    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
-    <!-- QRCode Generator -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <!-- QR Scanner -->
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-    <!-- Tailwind CSS -->
+    <title>Quick_Drop P2P - Large File Share</title>
+    <meta name="theme-color" content="#090d16">
+    <!-- Tailwind keeps the existing responsive layout. Large QR/camera libraries load only when needed. -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
     <style>
         body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             background: radial-gradient(circle at 15% 50%, rgba(37, 99, 235, 0.15), transparent 40%),
                         radial-gradient(circle at 85% 30%, rgba(16, 185, 129, 0.15), transparent 40%),
                         #090d16;
@@ -93,7 +86,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> High-speed 1GB+ file sharing with crash-free batch IndexedDB storage.
+            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> Direct device-to-device sharing with low-memory streaming for safer large-file transfers.
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -210,11 +203,12 @@
         <div id="scanner-wrapper" class="space-y-3">
             <p class="text-slate-300 font-semibold text-xs text-center">Scan QR code OR enter sender's 4-Digit PIN</p>
             <div id="reader" class="w-full rounded-2xl overflow-hidden border border-slate-700 bg-black/40"></div>
+            <p class="text-[10px] text-slate-400 text-center leading-relaxed">Large files are written in small blocks. Keep this page open, and make sure the receiving device has enough free storage.</p>
             
             <div class="pt-2">
                 <div class="text-[11px] text-slate-400 text-center mb-2">— OR ENTER 4-DIGIT PIN —</div>
                 <div class="flex space-x-2">
-                    <input type="number" id="manual-pin-input" maxlength="4" placeholder="e.g. 4829" class="flex-1 bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 text-center">
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" id="manual-pin-input" maxlength="4" placeholder="e.g. 4829" class="flex-1 bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 text-center">
                     <button onclick="connectWithPin()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all">
                         Connect
                     </button>
@@ -224,6 +218,13 @@
 
         <div id="receive-status" class="p-3 bg-blue-500/10 text-blue-300 rounded-xl text-xs font-semibold text-center border border-blue-500/20">
             Initializing camera...
+        </div>
+
+        <div id="save-action-box" class="hidden space-y-2 glass-inner p-4 rounded-2xl">
+            <p id="save-action-message" class="text-xs text-slate-300 text-center">The sender is waiting. Choose where to save this file.</p>
+            <button id="choose-save-button" onclick="chooseSaveLocation()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all">
+                Choose save location
+            </button>
         </div>
 
         <div id="receive-progress-box" class="hidden space-y-3 glass-inner p-4 rounded-2xl">
@@ -264,613 +265,1134 @@
 </div>
 
 <script>
-    const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
-    const customPeerId = "wifishare-" + randomPin;
+(() => {
+    'use strict';
 
-    const peer = new Peer(customPeerId, {
-        config: {
-            'iceServers': [
-                { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' },
-                { urls: 'stun:stun2.l.google.com:19302' }
-            ]
-        }
-    });
+    // Small transfer windows keep RAM use bounded on phones.
+    const CHUNK_SIZE = 128 * 1024;             // 128 KB: safely below common WebRTC message limits
+    const MAX_IN_FLIGHT = 8;                   // Up to 1 MB awaiting receiver disk-write ACKs
+    const MAX_IDB_FALLBACK = 64 * 1024 * 1024; // Small-file fallback only
+    const ACK_TIMEOUT_MS = 120000;
 
-    let conn = null;
-    let html5QrcodeScanner = null;
+    const $ = (id) => document.getElementById(id);
+    let peer = null;
+    let currentPin = '';
     let isPeerReady = false;
+    let senderModeActive = false;
+    let senderHandlerAttached = false;
+    let connection = null;
+    let scanner = null;
+    let scannerStarting = false;
+    let scannerGeneration = 0;
+    let connecting = false;
     let wakeLock = null;
-
-    // ⚡ CHUNK SIZE 2MB & 12MB WebRTC Buffer
-    const CHUNK_SIZE = 2 * 1024 * 1024; 
-    const MAX_BUFFER_AMOUNT = 12 * 1024 * 1024; 
+    let isCancelled = false;
+    let isTransferring = false;
+    let uploadRunning = false;
 
     let fileQueue = [];
     let totalBatchSize = 0;
     let totalBatchSent = 0;
-    let isCancelled = false;
-    let isTransferring = false;
+    let sendSpeed = 0;
+    let sendLastTime = 0;
+    let sendLastBytes = 0;
+    let sendReadyResolve = null;
+    let sendReadyReject = null;
+    let sendSavedResolve = null;
+    let sendSavedReject = null;
+    const ackWaiters = new Map();
 
-    let lastTime = 0;
-    let lastBytes = 0;
-    let smoothedSpeed = 0;
+    let db = null;
+    let incomingFileInfo = null;
+    let expectedChunkSequence = 0;
+    let pendingSaveInfo = null;
+    let pendingSaveResolve = null;
+    let pendingSaveReject = null;
+    let receivedSize = 0;
+    let receiveSpeed = 0;
+    let receiveLastTime = 0;
+    let receiveLastBytes = 0;
+    let receiveQueue = Promise.resolve();
+    let activeStorage = null;
+    let completedObjectURLs = [];
+    let completedOPFSFiles = [];
 
-    async function requestWakeLock() {
-        try {
-            if ('wakeLock' in navigator && !wakeLock) {
-                wakeLock = await navigator.wakeLock.request('screen');
-            }
-        } catch (err) {}
+    function randomPin() {
+        return String(Math.floor(1000 + Math.random() * 9000));
     }
 
-    peer.on('open', (id) => {
-        isPeerReady = true;
-        document.getElementById('network-dot').className = "w-2 h-2 rounded-full bg-emerald-400";
-        document.getElementById('network-status-text').innerText = "P2P Engine Ready";
-        document.getElementById('pin-code-display').innerText = randomPin;
-    });
+    function setNetworkStatus(message, good = false, bad = false) {
+        const dot = $('network-dot');
+        const label = $('network-status-text');
+        if (dot) dot.className = 'w-2 h-2 rounded-full ' + (good ? 'bg-emerald-400' : bad ? 'bg-rose-400' : 'bg-amber-400 animate-pulse');
+        if (label) label.textContent = message;
+    }
 
-    peer.on('error', (err) => {
-        showToast("Connection Error: " + err.type, "error");
-    });
-
-    const dropArea = document.getElementById('drop-area');
-    ['dragenter', 'dragover'].forEach(evt => {
-        dropArea.addEventListener(evt, (e) => {
-            e.preventDefault();
-            dropArea.classList.add('drag-active');
-        });
-    });
-    ['dragleave', 'drop'].forEach(evt => {
-        dropArea.addEventListener(evt, (e) => {
-            e.preventDefault();
-            dropArea.classList.remove('drag-active');
-        });
-    });
-    dropArea.addEventListener('drop', (e) => {
-        if (e.dataTransfer.files.length > 0) {
-            document.getElementById('file-input').files = e.dataTransfer.files;
-            handleFileSelect(document.getElementById('file-input'));
+    function setStatus(id, message, tone = 'info') {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = message;
+        if (id === 'receive-status') {
+            const cls = tone === 'error'
+                ? 'p-3 bg-rose-500/10 text-rose-300 rounded-xl text-xs font-semibold text-center border border-rose-500/20'
+                : tone === 'success'
+                ? 'p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20'
+                : 'p-3 bg-blue-500/10 text-blue-300 rounded-xl text-xs font-semibold text-center border border-blue-500/20';
+            el.className = cls;
         }
+    }
+
+    function loadScript(urls) {
+        return new Promise((resolve, reject) => {
+            if (!Array.isArray(urls)) urls = [urls];
+            let index = 0;
+            const tryNext = () => {
+                if (index >= urls.length) return reject(new Error('Could not load required library. Check your internet connection or content blocker.'));
+                const script = document.createElement('script');
+                script.src = urls[index++];
+                script.async = true;
+                script.onload = () => resolve();
+                script.onerror = () => { script.remove(); tryNext(); };
+                document.head.appendChild(script);
+            };
+            tryNext();
+        });
+    }
+
+    function showToast(message, type = 'info') {
+        const existing = $('custom-toast');
+        if (existing) existing.remove();
+        const toast = document.createElement('div');
+        toast.id = 'custom-toast';
+        const colors = type === 'error'
+            ? 'bg-rose-950/95 border-rose-500/40 text-rose-200'
+            : 'bg-slate-900/95 border-blue-500/40 text-blue-200';
+        toast.className = `fixed top-5 left-1/2 -translate-x-1/2 ${colors} backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl z-50 text-xs font-semibold border flex items-center gap-2.5 max-w-[92vw]`;
+        const icon = document.createElement('span');
+        icon.textContent = type === 'error' ? '⚠️' : '⚡';
+        const text = document.createElement('span');
+        text.textContent = String(message);
+        toast.append(icon, text);
+        document.body.appendChild(toast);
+        setTimeout(() => { if (toast.isConnected) toast.remove(); }, 3800);
+    }
+
+    function formatBytes(bytes, decimals = 1) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+        return `${(bytes / Math.pow(1024, index)).toFixed(index === 0 ? 0 : decimals)} ${units[index]}`;
+    }
+
+    function formatTime(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return 'Calculating...';
+        if (seconds < 2) return 'Almost done';
+        if (seconds < 60) return `${Math.round(seconds)}s left`;
+        return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s left`;
+    }
+
+    function safeFileName(name) {
+        const cleaned = String(name || 'received-file').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
+        return (cleaned || 'received-file').slice(0, 180);
+    }
+
+    function requestWakeLock() {
+        if (!('wakeLock' in navigator) || wakeLock) return;
+        navigator.wakeLock.request('screen').then((lock) => {
+            wakeLock = lock;
+            lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+        }).catch(() => {});
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && (isTransferring || senderModeActive)) requestWakeLock();
     });
 
-    // ================= SENDER LOGIC =================
+    async function releaseWakeLock() {
+        try { if (wakeLock) await wakeLock.release(); } catch (_) {}
+        wakeLock = null;
+    }
+
+    function initPeer() {
+        if (!window.Peer) {
+            setNetworkStatus('Peer connection library unavailable', false, true);
+            showToast('Could not load the connection library. Reload while connected to the internet.', 'error');
+            return;
+        }
+        let attempts = 0;
+        const create = () => {
+            attempts++;
+            currentPin = randomPin();
+            const id = `wifishare-${currentPin}`;
+            try {
+                peer = new Peer(id, {
+                    debug: 0,
+                    config: {
+                        iceServers: [
+                            { urls: 'stun:stun.l.google.com:19302' },
+                            { urls: 'stun:stun1.l.google.com:19302' },
+                            { urls: 'stun:stun2.l.google.com:19302' },
+                            // Best-effort shared TURN fallback for networks that block direct P2P.
+                            // Direct paths are still preferred when ICE can establish them.
+                            {
+                                urls: [
+                                    'turn:eu-0.turn.peerjs.com:3478',
+                                    'turn:us-0.turn.peerjs.com:3478'
+                                ],
+                                username: 'peerjs',
+                                credential: 'peerjsp'
+                            }
+                        ]
+                    }
+                });
+            } catch (error) {
+                setNetworkStatus('Could not start P2P engine', false, true);
+                showToast(error.message || 'Could not start P2P connection.', 'error');
+                return;
+            }
+            const thisPeer = peer;
+            thisPeer.on('open', () => {
+                if (peer !== thisPeer) return;
+                isPeerReady = true;
+                setNetworkStatus('P2P Engine Ready', true);
+                if ($('pin-code-display')) $('pin-code-display').textContent = currentPin;
+                if (senderModeActive) setupSender();
+            });
+            thisPeer.on('connection', (incoming) => {
+                if (peer !== thisPeer) return;
+                if (!senderModeActive || (connection && connection.open)) {
+                    incoming.close();
+                    return;
+                }
+                bindSenderConnection(incoming);
+            });
+            thisPeer.on('error', (error) => {
+                if (peer !== thisPeer) return;
+                if (error && error.type === 'unavailable-id' && attempts < 6) {
+                    try { thisPeer.destroy(); } catch (_) {}
+                    setTimeout(create, 100 + attempts * 100);
+                    return;
+                }
+                setNetworkStatus('P2P connection problem', false, true);
+                showToast(`Connection error: ${(error && (error.type || error.message)) || 'unknown error'}`, 'error');
+            });
+            thisPeer.on('disconnected', () => {
+                if (peer === thisPeer) setNetworkStatus('Reconnecting to P2P server...', false);
+            });
+        };
+        create();
+    }
+
+    async function ensurePeerReady() {
+        if (isPeerReady && peer && !peer.destroyed) return true;
+        setNetworkStatus('Connecting to P2P Engine...', false);
+        const started = Date.now();
+        while (!isPeerReady && Date.now() - started < 20000) {
+            await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        return !!(isPeerReady && peer && !peer.destroyed);
+    }
+
+    // ----------------------------- Navigation -----------------------------
     function startSend() {
         requestWakeLock();
-        document.getElementById('menu').classList.add('hidden');
-        document.getElementById('send-section').classList.remove('hidden');
-
-        if (isPeerReady) setupSender();
-        else peer.on('open', () => setupSender());
+        senderModeActive = true;
+        $('menu').classList.add('hidden');
+        $('receive-section').classList.add('hidden');
+        $('send-section').classList.remove('hidden');
+        $('qr-container').classList.remove('hidden');
+        $('send-status').classList.remove('hidden');
+        $('file-transfer-area').classList.add('hidden');
+        setStatus('send-status', 'Connecting to P2P network...');
+        setupSender();
     }
 
+    let senderSetupPromise = null;
     function setupSender() {
-        document.getElementById('pin-code-display').innerText = randomPin;
-        document.getElementById('qrcode').innerHTML = "";
-        new QRCode(document.getElementById("qrcode"), {
-            text: customPeerId,
-            width: 170,
-            height: 170,
-            colorDark: "#090d16",
-            colorLight: "#ffffff",
-            correctLevel: QRCode.CorrectLevel.M
-        });
+        if (!senderModeActive) return Promise.resolve();
+        if (senderSetupPromise) return senderSetupPromise;
+        senderSetupPromise = doSetupSender().finally(() => { senderSetupPromise = null; });
+        return senderSetupPromise;
+    }
 
-        peer.on('connection', (connection) => {
-            conn = connection;
+    async function doSetupSender() {
+        if (!senderModeActive) return;
+        if (!(await ensurePeerReady())) {
+            setStatus('send-status', 'P2P service is unavailable. Check your connection and try again.');
+            return;
+        }
+        $('pin-code-display').textContent = currentPin;
+        const qr = $('qrcode');
+        qr.replaceChildren();
+        try {
+            if (!window.QRCode) {
+                await loadScript([
+                    'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+                    'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js'
+                ]);
+            }
+            if (senderModeActive && window.QRCode) {
+                new QRCode(qr, {
+                    text: `wifishare-${currentPin}`,
+                    width: 170,
+                    height: 170,
+                    colorDark: '#090d16',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            }
+        } catch (_) {
+            const fallback = document.createElement('div');
+            fallback.className = 'text-xs text-slate-800 p-3';
+            fallback.textContent = 'QR unavailable. Enter the 4-digit PIN manually.';
+            qr.appendChild(fallback);
+        }
+        setStatus('send-status', 'Waiting for receiver to connect...');
+    }
+
+    async function startReceive() {
+        requestWakeLock();
+        senderModeActive = false;
+        $('menu').classList.add('hidden');
+        $('send-section').classList.add('hidden');
+        $('receive-section').classList.remove('hidden');
+        $('scanner-wrapper').classList.remove('hidden');
+        setStatus('receive-status', 'Preparing camera. You can also enter the PIN below.');
+        await startScanner();
+    }
+
+    async function stopScanner() {
+        // Invalidate any pending library load/start so the camera cannot restart after leaving Receive.
+        scannerGeneration++;
+        const old = scanner;
+        scanner = null;
+        scannerStarting = false;
+        if (!old) return;
+        try { if (old.isScanning) await old.stop(); } catch (_) {}
+        try { await old.clear(); } catch (_) {}
+    }
+
+    async function startScanner() {
+        if (scannerStarting || scanner) return;
+        scannerStarting = true;
+        const generation = ++scannerGeneration;
+        let instance = null;
+        try {
+            if (!window.Html5Qrcode) {
+                await loadScript([
+                    'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+                    'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'
+                ]);
+            }
+            if (generation !== scannerGeneration || $('receive-section').classList.contains('hidden') || connecting) return;
+            if (!window.Html5Qrcode) throw new Error('QR scanner library unavailable');
+            instance = new Html5Qrcode('reader', { verbose: false });
+            scanner = instance;
+            await instance.start(
+                { facingMode: 'environment' },
+                { fps: 8, qrbox: { width: 220, height: 220 }, aspectRatio: 1 },
+                async (decodedText) => {
+                    if (connecting || generation !== scannerGeneration) return;
+                    const match = String(decodedText).trim().match(/^(wifishare-\d{4})$/);
+                    if (!match) {
+                        setStatus('receive-status', 'This QR code is not a Quick_Drop PIN. Scan the sender QR code.', 'error');
+                        return;
+                    }
+                    await stopScanner();
+                    connectToPeer(match[1]);
+                },
+                () => {}
+            );
+            if (generation !== scannerGeneration) {
+                try { if (instance.isScanning) await instance.stop(); } catch (_) {}
+                try { await instance.clear(); } catch (_) {}
+                if (scanner === instance) scanner = null;
+                return;
+            }
+            setStatus('receive-status', 'Camera ready. Scan sender QR or enter the 4-digit PIN.');
+        } catch (error) {
+            if (instance) {
+                try { if (instance.isScanning) await instance.stop(); } catch (_) {}
+                try { await instance.clear(); } catch (_) {}
+            }
+            if (scanner === instance) scanner = null;
+            if (generation === scannerGeneration) {
+                setStatus('receive-status', 'Camera/QR scanner unavailable. Enter the sender 4-digit PIN below.');
+            }
+        } finally {
+            if (generation === scannerGeneration) scannerStarting = false;
+        }
+    }
+
+    async function connectWithPin() {
+        const pin = $('manual-pin-input').value.trim();
+        if (!/^\d{4}$/.test(pin)) {
+            showToast('Please enter a valid 4-digit PIN.', 'error');
+            return;
+        }
+        await stopScanner();
+        connectToPeer(`wifishare-${pin}`);
+    }
+
+    async function chooseSaveLocation() {
+        if (!pendingSaveInfo || typeof window.showSaveFilePicker !== 'function') return;
+        const info = pendingSaveInfo;
+        const button = $('choose-save-button');
+        button.disabled = true;
+        button.textContent = 'Opening file picker...';
+        try {
+            // This picker must be opened from a real tap (browser user-gesture requirement).
+            const handle = await window.showSaveFilePicker({ suggestedName: info.filename });
+            const writable = await handle.createWritable({ keepExistingData: false });
+            // The user may have cancelled or navigated Home while the picker was open.
+            if (pendingSaveInfo !== info || isCancelled || !connection || !connection.open) {
+                try { await writable.abort(); } catch (_) {}
+                return;
+            }
+            activeStorage = { type: 'direct', handle, writable, size: info.filesize };
+            const resolve = pendingSaveResolve;
+            pendingSaveInfo = null;
+            pendingSaveResolve = null;
+            pendingSaveReject = null;
+            $('save-action-box').classList.add('hidden');
+            setStatus('receive-status', 'Save location ready. Receiving directly to your selected file.', 'success');
+            sendControl({ type: 'ready' });
+            if (resolve) resolve();
+        } catch (error) {
+            if (pendingSaveInfo === info) {
+                if (error && error.name === 'AbortError') {
+                    setStatus('receive-status', 'Save location selection cancelled. Tap the button to choose again.');
+                } else {
+                    setStatus('receive-status', `Could not open save location: ${(error && error.message) || 'please try again'}`, 'error');
+                    showToast('Could not prepare the selected save location. Try again.', 'error');
+                }
+            }
+        } finally {
+            button.disabled = false;
+            button.textContent = 'Choose save location';
+        }
+    }
+
+    async function connectToPeer(targetId) {
+        if (connecting) return;
+        if (!/^wifishare-\d{4}$/.test(targetId)) {
+            showToast('Invalid Quick_Drop QR/PIN.', 'error');
+            return;
+        }
+        connecting = true;
+        if (!(await ensurePeerReady())) {
+            connecting = false;
+            setStatus('receive-status', 'P2P service is unavailable. Check your internet connection and try again.', 'error');
+            return;
+        }
+        isCancelled = false;
+        $('scanner-wrapper').classList.add('hidden');
+        setStatus('receive-status', 'Connecting to sender...');
+        try {
+            if (connection) { try { connection.close(); } catch (_) {} }
+            const conn = peer.connect(targetId, { reliable: true, serialization: 'binary' });
+            connection = conn;
+            let opened = false;
             conn.on('open', () => {
-                document.getElementById('qr-container').classList.add('hidden');
-                document.getElementById('send-status').classList.add('hidden');
-                document.getElementById('file-transfer-area').classList.remove('hidden');
-                showToast("Device connected successfully!", "success");
+                opened = true;
+                connecting = false;
+                receiveQueue = Promise.resolve();
+                $('scanner-wrapper').classList.add('hidden');
+                setStatus('receive-status', 'Connected. Waiting for sender...', 'success');
+                showToast('Connected successfully!', 'success');
             });
-
             conn.on('data', (msg) => {
-                if (msg.type === 'cancel') handleRemoteCancel();
+                // Serialize all receiver work so disk writes cannot overlap or reorder.
+                receiveQueue = receiveQueue.then(() => handleReceiverMessage(msg)).catch(async (error) => {
+                    console.error('Receive error:', error);
+                    sendControl({ type: 'error', message: error && error.message ? error.message : 'Receiver storage error.' });
+                    await cleanupActiveStorage(true);
+                    setStatus('receive-status', `Transfer stopped: ${(error && error.message) || 'storage error'}`, 'error');
+                });
             });
-
-            conn.on('close', () => {
+            conn.on('error', (error) => {
+                connecting = false;
+                setStatus('receive-status', 'Could not connect. Check the PIN and make sure the sender is still waiting.', 'error');
+                $('scanner-wrapper').classList.remove('hidden');
+                showToast((error && error.message) || 'Connection failed.', 'error');
+                startScanner();
+            });
+            conn.on('close', async () => {
+                connecting = false;
+                if (pendingSaveReject) pendingSaveReject(new Error('Connection closed while waiting for a save location.'));
+                pendingSaveInfo = pendingSaveResolve = pendingSaveReject = null;
                 if (isTransferring && !isCancelled) {
-                    showToast("Connection lost with receiver!", "error");
+                    await cleanupActiveStorage(true);
                     isTransferring = false;
+                    setStatus('receive-status', 'Connection closed before the transfer finished. Please reconnect.', 'error');
+                    $('scanner-wrapper').classList.remove('hidden');
+                    startScanner();
+                } else if (!opened && !isCancelled) {
+                    setStatus('receive-status', 'Sender is unavailable. Check the PIN and try again.', 'error');
+                    $('scanner-wrapper').classList.remove('hidden');
                 }
             });
+        } catch (error) {
+            connecting = false;
+            $('scanner-wrapper').classList.remove('hidden');
+            setStatus('receive-status', 'Could not start connection. Try again.', 'error');
+        }
+    }
+
+    // ----------------------------- Sender logic ----------------------------
+    function bindSenderConnection(conn) {
+        connection = conn;
+        conn.on('open', () => {
+            $('qr-container').classList.add('hidden');
+            $('send-status').classList.add('hidden');
+            $('file-transfer-area').classList.remove('hidden');
+            showToast('Device connected successfully!', 'success');
         });
+        conn.on('data', (msg) => {
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'ready' && sendReadyResolve) {
+                const resolve = sendReadyResolve;
+                sendReadyResolve = null;
+                sendReadyReject = null;
+                resolve();
+            } else if (msg.type === 'ack') {
+                const waiter = ackWaiters.get(msg.seq);
+                if (waiter) {
+                    ackWaiters.delete(msg.seq);
+                    clearTimeout(waiter.timer);
+                    waiter.resolve();
+                }
+            } else if (msg.type === 'saved' && sendSavedResolve) {
+                const resolve = sendSavedResolve;
+                sendSavedResolve = null;
+                sendSavedReject = null;
+                resolve();
+            } else if (msg.type === 'error') {
+                const error = new Error(msg.message || 'Receiver could not store the file.');
+                if (sendReadyReject) { sendReadyReject(error); sendReadyResolve = sendReadyReject = null; }
+                if (sendSavedReject) { sendSavedReject(error); sendSavedResolve = sendSavedReject = null; }
+                rejectAllAcks(error);
+                showToast(error.message, 'error');
+            } else if (msg.type === 'cancel') {
+                handleRemoteCancel();
+            }
+        });
+        conn.on('close', () => {
+            rejectAllAcks(new Error('Connection lost.'));
+            if (sendReadyReject) { sendReadyReject(new Error('Connection lost.')); sendReadyResolve = sendReadyReject = null; }
+            if (sendSavedReject) { sendSavedReject(new Error('Connection lost.')); sendSavedResolve = sendSavedReject = null; }
+            if (isTransferring && !isCancelled) {
+                isTransferring = false;
+                uploadRunning = false;
+                showToast('Connection lost during transfer.', 'error');
+                setStatus('send-status', 'Connection lost. Return Home and reconnect.', 'error');
+            }
+        });
+    }
+
+    function rejectAllAcks(error) {
+        for (const waiter of ackWaiters.values()) {
+            clearTimeout(waiter.timer);
+            waiter.reject(error);
+        }
+        ackWaiters.clear();
     }
 
     function handleFileSelect(input) {
-        if (input.files && input.files.length > 0) {
-            fileQueue = Array.from(input.files);
-            totalBatchSize = fileQueue.reduce((acc, file) => acc + file.size, 0);
-            
-            document.getElementById('drop-area').classList.add('hidden');
-            const listContainer = document.getElementById('file-name-display');
-            listContainer.innerHTML = "";
-
-            fileQueue.forEach((file, idx) => {
-                const item = document.createElement('div');
-                item.className = "flex justify-between items-center bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/50";
-                item.innerHTML = `
-                    <span class="truncate text-slate-200 max-w-[72%] font-medium">${idx + 1}. ${file.name}</span>
-                    <span class="text-slate-400 text-[11px] font-mono">${formatBytes(file.size)}</span>
-                `;
-                listContainer.appendChild(item);
-            });
-
-            document.getElementById('queue-count').innerText = fileQueue.length;
-            document.getElementById('total-queue-size').innerText = formatBytes(totalBatchSize);
-            document.getElementById('selected-file-box').classList.remove('hidden');
-        }
+        if (!input.files || !input.files.length) return;
+        fileQueue = Array.from(input.files);
+        totalBatchSize = fileQueue.reduce((sum, file) => sum + file.size, 0);
+        totalBatchSent = 0;
+        $('drop-area').classList.add('hidden');
+        const list = $('file-name-display');
+        list.replaceChildren();
+        fileQueue.forEach((file, index) => {
+            const item = document.createElement('div');
+            item.className = 'flex justify-between items-center bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/50 gap-2';
+            const name = document.createElement('span');
+            name.className = 'truncate text-slate-200 max-w-[72%] font-medium';
+            name.textContent = `${index + 1}. ${file.name}`;
+            const size = document.createElement('span');
+            size.className = 'text-slate-400 text-[11px] font-mono shrink-0';
+            size.textContent = formatBytes(file.size);
+            item.append(name, size);
+            list.appendChild(item);
+        });
+        $('queue-count').textContent = String(fileQueue.length);
+        $('total-queue-size').textContent = formatBytes(totalBatchSize);
+        $('selected-file-box').classList.remove('hidden');
     }
 
     function resetFileSelection() {
+        if (uploadRunning) return;
         fileQueue = [];
         totalBatchSize = 0;
         totalBatchSent = 0;
-        document.getElementById('file-input').value = "";
-        document.getElementById('drop-area').classList.remove('hidden');
-        document.getElementById('selected-file-box').classList.add('hidden');
-        document.getElementById('send-progress-box').classList.add('hidden');
-        document.getElementById('send-progress-bar').style.width = '0%';
-        document.getElementById('overall-send-bar').style.width = '0%';
+        $('file-input').value = '';
+        $('drop-area').classList.remove('hidden');
+        $('selected-file-box').classList.add('hidden');
+        $('send-progress-box').classList.add('hidden');
+        $('send-progress-bar').style.width = '0%';
+        $('overall-send-bar').style.width = '0%';
+        $('file-name-display').replaceChildren();
         isCancelled = false;
         isTransferring = false;
+    }
+
+    function waitForSignal(kind, timeout = ACK_TIMEOUT_MS) {
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                if (kind === 'ready') sendReadyResolve = sendReadyReject = null;
+                if (kind === 'saved') sendSavedResolve = sendSavedReject = null;
+                reject(new Error('Receiver did not respond. Check the other device and try again.'));
+            }, timeout);
+            const done = (fn) => (value) => { clearTimeout(timer); fn(value); };
+            if (kind === 'ready') { sendReadyResolve = done(resolve); sendReadyReject = done(reject); }
+            else { sendSavedResolve = done(resolve); sendSavedReject = done(reject); }
+        });
+    }
+
+    async function sendOneFile(file, index) {
+        if (!connection || !connection.open) throw new Error('Receiver is not connected.');
+        const metadataReady = waitForSignal('ready');
+        connection.send({
+            type: 'metadata',
+            filename: safeFileName(file.name),
+            filetype: file.type || 'application/octet-stream',
+            filesize: file.size,
+            fileIndex: index,
+            totalFiles: fileQueue.length
+        });
+        await metadataReady;
+
+        let offset = 0;
+        let sequence = 0;
+        sendLastTime = Date.now();
+        sendLastBytes = 0;
+        sendSpeed = 0;
+        $('current-sending-file').textContent = `(${index + 1}/${fileQueue.length}) ${file.name}`;
+
+        while (offset < file.size && !isCancelled) {
+            while (ackWaiters.size >= MAX_IN_FLIGHT && !isCancelled) {
+                await Promise.race(Array.from(ackWaiters.values(), item => item.promise));
+            }
+            if (isCancelled) break;
+            const buffer = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
+            const seq = sequence++;
+            let resolveAck, rejectAck;
+            const promise = new Promise((resolve, reject) => { resolveAck = resolve; rejectAck = reject; });
+            const timer = setTimeout(() => {
+                const pending = ackWaiters.get(seq);
+                if (pending) {
+                    ackWaiters.delete(seq);
+                    pending.reject(new Error('Receiver stopped responding. Check its storage and connection.'));
+                }
+            }, ACK_TIMEOUT_MS);
+            ackWaiters.set(seq, { promise, resolve: resolveAck, reject: rejectAck, timer });
+            try {
+                connection.send({ type: 'chunk', seq, data: buffer });
+            } catch (error) {
+                clearTimeout(timer);
+                ackWaiters.delete(seq);
+                rejectAck(error);
+                throw error;
+            }
+            offset += buffer.byteLength;
+            totalBatchSent += buffer.byteLength;
+            updateSendProgress(file, offset);
+        }
+
+        if (isCancelled) return;
+        await Promise.all(Array.from(ackWaiters.values(), item => item.promise));
+        const saved = waitForSignal('saved');
+        connection.send({ type: 'file_complete' });
+        await saved;
+    }
+
+    function updateSendProgress(file, offset) {
+        const now = Date.now();
+        const elapsed = (now - sendLastTime) / 1000;
+        if (elapsed >= 0.2) {
+            const speedNow = (totalBatchSent - sendLastBytes) / elapsed;
+            sendSpeed = sendSpeed ? sendSpeed * 0.72 + speedNow * 0.28 : speedNow;
+            sendLastTime = now;
+            sendLastBytes = totalBatchSent;
+        }
+        const filePercent = file.size ? Math.min(100, Math.round(offset / file.size * 100)) : 100;
+        const batchPercent = totalBatchSize ? Math.min(100, Math.round(totalBatchSent / totalBatchSize * 100)) : 100;
+        const remaining = Math.max(0, totalBatchSize - totalBatchSent);
+        $('send-progress-bar').style.width = `${filePercent}%`;
+        $('send-percent-label').textContent = `${filePercent}%`;
+        $('overall-send-bar').style.width = `${batchPercent}%`;
+        $('overall-send-label').textContent = `Total: ${batchPercent}%`;
+        $('send-stats-label').textContent = `${formatBytes(totalBatchSent)} / ${formatBytes(totalBatchSize)}`;
+        $('send-speed-label').textContent = `${formatBytes(sendSpeed)}/s`;
+        $('send-eta-label').textContent = sendSpeed > 0 ? formatTime(remaining / sendSpeed) : 'Calculating...';
     }
 
     async function startQueueUpload() {
-        if (fileQueue.length === 0) return showToast("Please select files first!", "error");
-        if (!conn || !conn.open) return showToast("Peer is not connected!", "error");
-
+        if (uploadRunning) return;
+        if (!fileQueue.length) return showToast('Please select files first.', 'error');
+        if (!connection || !connection.open) return showToast('Receiver is not connected.', 'error');
         isCancelled = false;
         isTransferring = true;
+        uploadRunning = true;
         totalBatchSent = 0;
-
-        document.getElementById('selected-file-box').classList.add('hidden');
-        document.getElementById('send-progress-box').classList.remove('hidden');
-
-        const dc = conn.dataChannel;
-
-        for (let i = 0; i < fileQueue.length; i++) {
-            if (isCancelled) break;
-
-            const file = fileQueue[i];
-            let offset = 0;
-            lastTime = Date.now();
-            lastBytes = 0;
-            smoothedSpeed = 0;
-
-            document.getElementById('current-sending-file').innerText = `(${i + 1}/${fileQueue.length}) ${file.name}`;
-
-            conn.send({
-                type: 'metadata',
-                filename: file.name,
-                filetype: file.type || 'application/octet-stream',
-                filesize: file.size,
-                fileIndex: i,
-                totalFiles: fileQueue.length
-            });
-
-            while (offset < file.size) {
-                if (isCancelled) break;
-
-                if (dc && dc.bufferedAmount > MAX_BUFFER_AMOUNT) {
-                    await new Promise(resolve => setTimeout(resolve, 3));
-                    continue;
-                }
-
-                const slice = file.slice(offset, offset + CHUNK_SIZE);
-                const buffer = await slice.arrayBuffer();
-                
-                if (isCancelled) break;
-                
-                conn.send({ type: 'chunk', data: buffer });
-
-                offset += buffer.byteLength;
-                totalBatchSent += buffer.byteLength;
-
-                const now = Date.now();
-                const timeDiff = (now - lastTime) / 1000;
-                if (timeDiff >= 0.15 || offset >= file.size) {
-                    const bytesDiff = offset - lastBytes;
-                    const instantSpeed = timeDiff > 0 ? bytesDiff / timeDiff : 0;
-                    smoothedSpeed = smoothedSpeed === 0 ? instantSpeed : (smoothedSpeed * 0.7 + instantSpeed * 0.3);
-                    
-                    lastTime = now;
-                    lastBytes = offset;
-
-                    const remainingTotal = totalBatchSize - totalBatchSent;
-                    const etaSec = smoothedSpeed > 0 ? remainingTotal / smoothedSpeed : 0;
-                    const filePercent = Math.min(100, Math.round((offset / file.size) * 100));
-                    const totalPercent = Math.min(100, Math.round((totalBatchSent / totalBatchSize) * 100));
-
-                    document.getElementById('send-progress-bar').style.width = filePercent + '%';
-                    document.getElementById('send-percent-label').innerText = filePercent + '%';
-                    document.getElementById('overall-send-bar').style.width = totalPercent + '%';
-                    document.getElementById('overall-send-label').innerText = `Total: ${totalPercent}%`;
-                    document.getElementById('send-stats-label').innerText = `${formatBytes(totalBatchSent)} / ${formatBytes(totalBatchSize)}`;
-                    document.getElementById('send-speed-label').innerText = `${formatBytes(smoothedSpeed)}/s`;
-                    document.getElementById('send-eta-label').innerText = formatTime(etaSec);
-                }
+        $('send-action-btn').disabled = true;
+        $('send-action-btn').textContent = 'Sending...';
+        $('selected-file-box').classList.add('hidden');
+        $('send-progress-box').classList.remove('hidden');
+        try {
+            for (let i = 0; i < fileQueue.length && !isCancelled; i++) {
+                await sendOneFile(fileQueue[i], i);
             }
-
             if (!isCancelled) {
-                conn.send({ type: 'file_complete' });
-                await new Promise(resolve => setTimeout(resolve, 15));
+                $('send-progress-bar').style.width = '100%';
+                $('send-percent-label').textContent = '100%';
+                $('overall-send-bar').style.width = '100%';
+                $('overall-send-label').textContent = 'Total: 100%';
+                showToast('All files transferred and saved!', 'success');
+                setTimeout(() => { if (!isCancelled) resetFileSelection(); }, 1800);
             }
-        }
-
-        isTransferring = false;
-        if (!isCancelled) {
-            showToast("🎉 All files transferred successfully!", "success");
-            setTimeout(() => {
-                resetFileSelection();
-            }, 2000);
-        }
-    }
-
-    // ================= RECEIVER LOGIC (BATCHED IDB STORAGE) =================
-    function startReceive() {
-        requestWakeLock();
-        document.getElementById('menu').classList.add('hidden');
-        document.getElementById('receive-section').classList.remove('hidden');
-
-        html5QrcodeScanner = new Html5Qrcode("reader");
-        html5QrcodeScanner.start(
-            { facingMode: "environment" },
-            { fps: 20, qrbox: { width: 220, height: 220 } },
-            (decodedText) => {
-                if (html5QrcodeScanner) html5QrcodeScanner.stop().catch(() => {});
-                connectToPeer(decodedText);
+        } catch (error) {
+            rejectAllAcks(error);
+            if (sendReadyReject) { sendReadyReject(error); sendReadyResolve = sendReadyReject = null; }
+            if (sendSavedReject) { sendSavedReject(error); sendSavedResolve = sendSavedReject = null; }
+            if (!isCancelled) {
+                showToast(error.message || 'Transfer failed.', 'error');
+                setStatus('send-status', error.message || 'Transfer failed. Reconnect and try again.', 'error');
+                try { if (connection && connection.open) connection.send({ type: 'cancel' }); } catch (_) {}
             }
-        ).then(() => {
-            document.getElementById('receive-status').innerText = "📷 Ready! Scan QR or enter 4-Digit PIN";
-        }).catch(() => {
-            document.getElementById('receive-status').innerText = "Camera unavailable. Use 4-Digit PIN below.";
-        });
+        } finally {
+            uploadRunning = false;
+            isTransferring = false;
+            $('send-action-btn').disabled = false;
+            $('send-action-btn').textContent = 'Send Now 🚀';
+        }
     }
 
-    function connectWithPin() {
-        const pinVal = document.getElementById('manual-pin-input').value.trim();
-        if (pinVal.length !== 4) return showToast("Please enter a valid 4-digit PIN!", "error");
-        
-        if (html5QrcodeScanner) html5QrcodeScanner.stop().catch(() => {});
-        const targetId = "wifishare-" + pinVal;
-        connectToPeer(targetId);
-    }
-
-    let fileHandle = null;
-    let writableStream = null;
-    let incomingFileInfo = {};
-    let receivedSize = 0;
-    let db = null;
-    let chunkCounter = 0;
-    let chunkBatch = [];
-    const BATCH_LIMIT = 4; // ⚡ Bulk write batch limit for maximum speed
-
+    // -------------------------- Receiver storage ---------------------------
     function openDB() {
         return new Promise((resolve, reject) => {
-            const request = indexedDB.open("QuickDropDB", 1);
-            request.onupgradeneeded = (e) => {
-                const database = e.target.result;
-                if (!database.objectStoreNames.contains("chunks")) {
-                    database.createObjectStore("chunks", { keyPath: "id" });
-                }
+            if (!('indexedDB' in window)) return reject(new Error('This browser does not support local file storage.'));
+            const request = indexedDB.open('QuickDropDB', 2);
+            request.onupgradeneeded = (event) => {
+                const database = event.target.result;
+                if (!database.objectStoreNames.contains('chunks')) database.createObjectStore('chunks', { keyPath: 'id' });
             };
-            request.onsuccess = (e) => {
-                db = e.target.result;
-                resolve(db);
-            };
-            request.onerror = (e) => reject(e.target.error);
-        });
-    }
-
-    function flushBatchToIDB() {
-        return new Promise((resolve, reject) => {
-            if (!db || chunkBatch.length === 0) return resolve();
-            const transaction = db.transaction(["chunks"], "readwrite");
-            const store = transaction.objectStore("chunks");
-            
-            chunkBatch.forEach(item => {
-                store.put({ id: item.id, data: item.data });
-            });
-
-            transaction.oncomplete = () => {
-                chunkBatch = [];
-                resolve();
-            };
-            transaction.onerror = (e) => reject(e.target.error);
-        });
-    }
-
-    function getAllChunksFromIDB() {
-        return new Promise((resolve, reject) => {
-            if (!db) return resolve([]);
-            const transaction = db.transaction(["chunks"], "readonly");
-            const store = transaction.objectStore("chunks");
-            const request = store.getAll();
-            request.onsuccess = (e) => {
-                const sorted = e.target.result.sort((a, b) => a.id - b.id);
-                resolve(sorted.map(item => item.data));
-            };
-            request.onerror = (e) => reject(e.target.error);
+            request.onsuccess = () => { db = request.result; resolve(db); };
+            request.onerror = () => reject(request.error || new Error('Could not open browser storage.'));
+            request.onblocked = () => reject(new Error('Browser storage is busy. Close other Quick_Drop tabs and retry.'));
         });
     }
 
     function clearIDB() {
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
             if (!db) return resolve();
-            const transaction = db.transaction(["chunks"], "readwrite");
-            const store = transaction.objectStore("chunks");
-            const request = store.clear();
-            request.onsuccess = () => resolve();
-            request.onerror = () => resolve();
+            const tx = db.transaction(['chunks'], 'readwrite');
+            tx.objectStore('chunks').clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error || new Error('Could not clear temporary storage.'));
         });
     }
 
-    async function cleanupReceiverStreams(aborted = false) {
-        try {
-            if (writableStream) {
-                if (aborted && typeof writableStream.abort === 'function') {
-                    await writableStream.abort();
-                } else if (typeof writableStream.close === 'function') {
-                    await writableStream.close();
+    function putChunkToIDB(seq, data) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(['chunks'], 'readwrite');
+            tx.objectStore('chunks').put({ id: seq, data: new Blob([data]) });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error || new Error('Could not write to browser storage.'));
+            tx.onabort = () => reject(tx.error || new Error('Browser storage write was aborted.'));
+        });
+    }
+
+    function readAllIDBChunks() {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(['chunks'], 'readonly');
+            const request = tx.objectStore('chunks').getAll();
+            request.onsuccess = () => {
+                const chunks = request.result.sort((a, b) => a.id - b.id).map(item => item.data);
+                resolve(chunks);
+            };
+            request.onerror = () => reject(request.error || new Error('Could not read temporary file data.'));
+        });
+    }
+
+    async function createIncomingStorage(info) {
+        const expectedSize = Number(info.filesize);
+        if (!Number.isSafeInteger(expectedSize) || expectedSize < 0) throw new Error('Sender supplied an invalid file size.');
+
+        // OPFS writes to browser-managed disk storage without assembling a multi-GB Blob in RAM.
+        if (navigator.storage && typeof navigator.storage.getDirectory === 'function') {
+            try {
+                if (typeof navigator.storage.persist === 'function') {
+                    try { await navigator.storage.persist(); } catch (_) {}
                 }
+                if (typeof navigator.storage.estimate === 'function') {
+                    const estimate = await navigator.storage.estimate();
+                    const quota = Number(estimate.quota);
+                    const usage = Number(estimate.usage);
+                    if (Number.isFinite(quota) && Number.isFinite(usage) && quota > 0) {
+                        const available = Math.max(0, quota - usage);
+                        const reserve = Math.max(64 * 1024 * 1024, Math.ceil(expectedSize * 0.02));
+                        const needed = expectedSize + reserve;
+                        if (available < needed) {
+                            throw new Error(`Not enough browser storage. The file is ${formatBytes(expectedSize)} and this transfer needs about ${formatBytes(needed)} free. Available: about ${formatBytes(available)}.`);
+                        }
+                    }
+                }
+                const root = await navigator.storage.getDirectory();
+                const folder = await root.getDirectoryHandle('QuickDropTransfers', { create: true });
+                const tempName = `transfer-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.bin`;
+                const handle = await folder.getFileHandle(tempName, { create: true });
+                const writable = await handle.createWritable({ keepExistingData: false });
+                return { type: 'opfs', folder, tempName, handle, writable, size: expectedSize };
+            } catch (error) {
+                if (error && (error.name === 'QuotaExceededError' || /Not enough browser storage/.test(error.message || ''))) throw error;
             }
-        } catch (e) {
-        } finally {
-            writableStream = null;
-            fileHandle = null;
-            chunkBatch = [];
-            await clearIDB();
+        }
+
+        if (expectedSize > MAX_IDB_FALLBACK) {
+            throw new Error(`This browser does not provide usable disk-streaming storage. It can only use the small-file fallback (up to ${formatBytes(MAX_IDB_FALLBACK)}). Use a browser with file-saving/storage support for files this large.`);
+        }
+        await openDB();
+        await clearIDB();
+        return { type: 'idb', size: expectedSize };
+    }
+
+    async function cleanupActiveStorage(aborted = false) {
+        const storage = activeStorage;
+        activeStorage = null;
+        if (!storage) return;
+        if (storage.type === 'opfs') {
+            try {
+                if (storage.writable) {
+                    if (aborted && typeof storage.writable.abort === 'function') await storage.writable.abort();
+                    else await storage.writable.close();
+                }
+            } catch (_) {}
+            if (aborted && storage.folder && storage.tempName) {
+                try { await storage.folder.removeEntry(storage.tempName); } catch (_) {}
+            }
+        } else if (storage.type === 'idb' && aborted) {
+            try { await clearIDB(); } catch (_) {}
         }
     }
 
-    function connectToPeer(targetId) {
-        isCancelled = false;
-        document.getElementById('scanner-wrapper').classList.add('hidden');
-        document.getElementById('receive-status').innerText = "Connecting securely via PIN... ⏳";
+    function sendControl(message) {
+        try { if (connection && connection.open) connection.send(message); } catch (_) {}
+    }
 
-        conn = peer.connect(targetId, { reliable: true });
-
-        conn.on('open', async () => {
-            try { await openDB(); } catch(e){}
-            document.getElementById('receive-status').innerText = "⚡ Connected! Waiting for sender...";
-            document.getElementById('receive-status').className = "p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20";
-            showToast("Connected Successfully!", "success");
-        });
-
-        conn.on('error', () => {
-            showToast("Invalid PIN or Sender not found!", "error");
-            setTimeout(() => location.reload(), 2000);
-        });
-
-        conn.on('data', async (msg) => {
-            if (isCancelled) return;
-
-            if (msg.type === 'metadata') {
-                await cleanupReceiverStreams(true);
-
-                isTransferring = true;
-                incomingFileInfo = msg;
-                receivedSize = 0;
-                chunkCounter = 0;
-                chunkBatch = [];
-                lastTime = Date.now();
-                lastBytes = 0;
-                smoothedSpeed = 0;
-
-                document.getElementById('receive-progress-box').classList.remove('hidden');
-                document.getElementById('current-receiving-file').innerText = msg.filename;
-                document.getElementById('receive-file-count').innerText = `File ${msg.fileIndex + 1}/${msg.totalFiles}`;
-                document.getElementById('receive-status').innerText = `Preparing storage stream...`;
-
-                try {
-                    if ('showSaveFilePicker' in window) {
-                        const opts = {
-                            suggestedName: msg.filename,
-                            types: [{ description: 'All Files', accept: {'*/*': []} }],
-                        };
-                        fileHandle = await window.showSaveFilePicker(opts);
-                        writableStream = await fileHandle.createWritable();
-                    }
-                } catch (err) {
-                    writableStream = null;
-                }
-            } 
-            else if (msg.type === 'chunk') {
-                receivedSize += msg.data.byteLength;
-                if (receivedSize > incomingFileInfo.filesize) receivedSize = incomingFileInfo.filesize;
-
-                if (writableStream) {
-                    try {
-                        await writableStream.write(msg.data);
-                    } catch (e) {
-                        writableStream = null;
-                        chunkBatch.push({ id: chunkCounter++, data: msg.data });
-                        if (chunkBatch.length >= BATCH_LIMIT) await flushBatchToIDB();
-                    }
+    async function handleReceiverMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'metadata') {
+            if (activeStorage) await cleanupActiveStorage(true);
+            isCancelled = false;
+            isTransferring = true;
+            const safeInfo = {
+                filename: safeFileName(msg.filename),
+                filetype: String(msg.filetype || 'application/octet-stream').slice(0, 120),
+                filesize: Number(msg.filesize),
+                fileIndex: Math.max(0, Number(msg.fileIndex) || 0),
+                totalFiles: Math.max(1, Number(msg.totalFiles) || 1)
+            };
+            incomingFileInfo = safeInfo;
+            receivedSize = 0;
+            expectedChunkSequence = 0;
+            receiveSpeed = 0;
+            receiveLastTime = Date.now();
+            receiveLastBytes = 0;
+            $('receive-progress-box').classList.remove('hidden');
+            $('current-receiving-file').textContent = `(${safeInfo.fileIndex + 1}/${safeInfo.totalFiles}) ${safeInfo.filename}`;
+            $('receive-file-count').textContent = `File ${safeInfo.fileIndex + 1}/${safeInfo.totalFiles}`;
+            $('receive-progress-bar').style.width = '0%';
+            $('receive-percent-label').textContent = '0%';
+            $('receive-stats-label').textContent = `0 B / ${formatBytes(safeInfo.filesize)}`;
+            $('receive-speed-label').textContent = '0 B/s';
+            $('receive-eta-label').textContent = 'Preparing storage...';
+            try {
+                if (typeof window.showSaveFilePicker === 'function') {
+                    pendingSaveInfo = safeInfo;
+                    $('save-action-message').textContent = `The sender is waiting. Choose where to save “${safeInfo.filename}”. This writes directly to the selected file.`;
+                    $('save-action-box').classList.remove('hidden');
+                    setStatus('receive-status', 'Choose a save location to begin receiving this file.');
+                    await new Promise((resolve, reject) => {
+                        pendingSaveResolve = resolve;
+                        pendingSaveReject = reject;
+                    });
                 } else {
-                    chunkBatch.push({ id: chunkCounter++, data: msg.data });
-                    if (chunkBatch.length >= BATCH_LIMIT) {
-                        await flushBatchToIDB();
-                    }
+                    activeStorage = await createIncomingStorage(safeInfo);
+                    setStatus('receive-status', 'Saving in browser storage. Keep this tab open until the download is ready.', 'success');
+                    sendControl({ type: 'ready' });
                 }
-
-                const now = Date.now();
-                const timeDiff = (now - lastTime) / 1000;
-                if (timeDiff >= 0.15 || receivedSize >= incomingFileInfo.filesize) {
-                    const bytesDiff = receivedSize - lastBytes;
-                    const instantSpeed = timeDiff > 0 ? bytesDiff / timeDiff : 0;
-                    smoothedSpeed = smoothedSpeed === 0 ? instantSpeed : (smoothedSpeed * 0.7 + instantSpeed * 0.3);
-                    
-                    lastTime = now;
-                    lastBytes = receivedSize;
-
-                    const remainingBytes = incomingFileInfo.filesize - receivedSize;
-                    const etaSec = smoothedSpeed > 0 ? remainingBytes / smoothedSpeed : 0;
-                    const percent = Math.min(100, Math.round((receivedSize / incomingFileInfo.filesize) * 100));
-
-                    document.getElementById('receive-progress-bar').style.width = percent + '%';
-                    document.getElementById('receive-percent-label').innerText = percent + '%';
-                    document.getElementById('receive-stats-label').innerText = `${formatBytes(receivedSize)} / ${formatBytes(incomingFileInfo.filesize)}`;
-                    document.getElementById('receive-speed-label').innerText = `${formatBytes(smoothedSpeed)}/s`;
-                    document.getElementById('receive-eta-label').innerText = formatTime(etaSec);
-                    document.getElementById('receive-status').innerText = `Streaming & Saving: ${percent}%`;
-                }
-            } 
-            else if (msg.type === 'file_complete') {
+            } catch (error) {
+                $('save-action-box').classList.add('hidden');
+                incomingFileInfo = null;
                 isTransferring = false;
-                
-                if (chunkBatch.length > 0) {
-                    await flushBatchToIDB();
-                }
-
-                document.getElementById('receive-progress-bar').style.width = '100%';
-                document.getElementById('receive-percent-label').innerText = '100%';
-
-                if (writableStream) {
-                    await cleanupReceiverStreams(false);
-                    document.getElementById('receive-status').innerText = `✅ Saved Successfully: ${incomingFileInfo.filename}`;
-                    addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
-                } else {
-                    try {
-                        const allChunks = await getAllChunksFromIDB();
-                        const completeBlob = new Blob(allChunks, { type: incomingFileInfo.filetype });
-                        const url = URL.createObjectURL(completeBlob);
-                        
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = incomingFileInfo.filename;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-
-                        setTimeout(() => URL.revokeObjectURL(url), 2000);
-
-                        addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
-                        document.getElementById('receive-status').innerText = `✅ Downloaded: ${incomingFileInfo.filename}`;
-                        await clearIDB();
-                    } catch (err) {
-                        showToast("Storage error or file too large for device storage.", "error");
-                    }
-                }
-
-                incomingFileInfo = {};
+                throw error;
             }
-            else if (msg.type === 'cancel') {
-                await cleanupReceiverStreams(true);
-                handleRemoteCancel();
-            }
-        });
+        } else if (msg.type === 'chunk') {
+            if (!activeStorage || !incomingFileInfo) throw new Error('Received file data before storage was ready.');
+            const sequence = Number(msg.seq);
+            if (!Number.isSafeInteger(sequence) || sequence !== expectedChunkSequence) throw new Error('A file block was missing or arrived out of order. Please reconnect and retry.');
+            let data = msg.data;
+            if (data instanceof Blob) data = await data.arrayBuffer();
+            else if (ArrayBuffer.isView(data)) data = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+            if (!(data instanceof ArrayBuffer)) throw new Error('Received an invalid data block.');
+            if (receivedSize + data.byteLength > incomingFileInfo.filesize) throw new Error('Received more data than the declared file size.');
 
-        conn.on('close', async () => {
-            if (isTransferring && !isCancelled) {
-                await cleanupReceiverStreams(true);
-                showToast("Transfer interrupted by sender!", "error");
-                isTransferring = false;
+            if (activeStorage.type === 'opfs' || activeStorage.type === 'direct') await activeStorage.writable.write(data);
+            else await putChunkToIDB(sequence, data);
+
+            receivedSize += data.byteLength;
+            expectedChunkSequence++;
+            updateReceiveProgress();
+            // ACK only after the block has been committed to storage: this bounds memory and disk queues.
+            sendControl({ type: 'ack', seq: sequence });
+        } else if (msg.type === 'file_complete') {
+            if (!incomingFileInfo || !activeStorage) throw new Error('No active file to finish.');
+            if (receivedSize !== incomingFileInfo.filesize) {
+                throw new Error(`File was incomplete (${formatBytes(receivedSize)} of ${formatBytes(incomingFileInfo.filesize)} received).`);
             }
-        });
+            const savedInfo = incomingFileInfo;
+            const url = await finalizeIncomingFile(savedInfo);
+            if (url) addReceivedFileToHistory(savedInfo.filename, savedInfo.filesize, url);
+            else addDirectSavedHistory(savedInfo.filename, savedInfo.filesize);
+            incomingFileInfo = null;
+            isTransferring = false;
+            $('receive-progress-box').classList.add('hidden');
+            $('receive-progress-bar').style.width = '100%';
+            $('receive-percent-label').textContent = '100%';
+            setStatus('receive-status', `Saved successfully: ${savedInfo.filename}`, 'success');
+            sendControl({ type: 'saved' });
+        } else if (msg.type === 'cancel') {
+            isCancelled = true;
+            isTransferring = false;
+            incomingFileInfo = null;
+            await cleanupActiveStorage(true);
+            setStatus('receive-status', 'Transfer cancelled by the other device.', 'error');
+            showToast('Transfer cancelled by the other device.', 'error');
+        }
     }
 
-    function addReceivedFileToHistory(name, size, blobUrl) {
-        const historyBox = document.getElementById('received-history-box');
-        const list = document.getElementById('received-files-list');
-        historyBox.classList.remove('hidden');
+    function updateReceiveProgress() {
+        const info = incomingFileInfo;
+        if (!info) return;
+        const now = Date.now();
+        const elapsed = (now - receiveLastTime) / 1000;
+        if (elapsed >= 0.2) {
+            const speedNow = (receivedSize - receiveLastBytes) / elapsed;
+            receiveSpeed = receiveSpeed ? receiveSpeed * 0.72 + speedNow * 0.28 : speedNow;
+            receiveLastTime = now;
+            receiveLastBytes = receivedSize;
+        }
+        const percent = info.filesize ? Math.min(100, Math.round(receivedSize / info.filesize * 100)) : 100;
+        $('receive-progress-bar').style.width = `${percent}%`;
+        $('receive-percent-label').textContent = `${percent}%`;
+        $('receive-stats-label').textContent = `${formatBytes(receivedSize)} / ${formatBytes(info.filesize)}`;
+        $('receive-speed-label').textContent = `${formatBytes(receiveSpeed)}/s`;
+        $('receive-eta-label').textContent = receiveSpeed > 0 ? formatTime((info.filesize - receivedSize) / receiveSpeed) : 'Calculating...';
+        setStatus('receive-status', `Receiving and saving: ${percent}%`);
+    }
 
+    async function finalizeIncomingFile(info) {
+        const storage = activeStorage;
+        if (!storage) throw new Error('No active storage was available to finish this file.');
+        if (storage.type === 'direct') {
+            await storage.writable.close();
+            activeStorage = null;
+            return null; // Already saved to the location selected by the receiver.
+        }
+
+        let fileLike;
+        if (storage.type === 'opfs') {
+            await storage.writable.close();
+            storage.writable = null;
+            fileLike = await storage.handle.getFile();
+        } else {
+            const parts = await readAllIDBChunks();
+            fileLike = new Blob(parts, { type: info.filetype });
+            await clearIDB();
+        }
+        const url = URL.createObjectURL(fileLike);
+        completedObjectURLs.push(url);
+        if (storage.type === 'opfs') completedOPFSFiles.push({ folder: storage.folder, name: storage.tempName });
+        activeStorage = null;
+        return url;
+    }
+
+    function addDirectSavedHistory(name, size) {
+        $('received-history-box').classList.remove('hidden');
         const row = document.createElement('div');
-        row.className = "flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60";
-        row.innerHTML = `
-            <div class="truncate pr-2">
-                <div class="text-xs font-semibold text-slate-200 truncate">${name}</div>
-                <div class="text-[10px] text-slate-400">${formatBytes(size)}</div>
-            </div>
-            <a href="${blobUrl}" download="${name}" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-lg shrink-0 transition-colors">
-                Save
-            </a>
-        `;
-        list.prepend(row);
+        row.className = 'flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60 gap-3';
+        const details = document.createElement('div');
+        details.className = 'truncate pr-2 min-w-0';
+        const title = document.createElement('div');
+        title.className = 'text-xs font-semibold text-slate-200 truncate';
+        title.textContent = name;
+        const sizeText = document.createElement('div');
+        sizeText.className = 'text-[10px] text-emerald-400';
+        sizeText.textContent = `Saved directly to selected location · ${formatBytes(size)}`;
+        details.append(title, sizeText);
+        const done = document.createElement('span');
+        done.textContent = 'Done';
+        done.className = 'px-3 py-1.5 bg-emerald-950 text-emerald-400 text-[11px] font-bold rounded-lg shrink-0';
+        row.append(details, done);
+        $('received-files-list').prepend(row);
     }
 
-    function addReceivedFileHistoryStatic(name, size) {
-        const historyBox = document.getElementById('received-history-box');
-        const list = document.getElementById('received-files-list');
-        historyBox.classList.remove('hidden');
-
+    function addReceivedFileToHistory(name, size, url) {
+        $('received-history-box').classList.remove('hidden');
         const row = document.createElement('div');
-        row.className = "flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60";
-        row.innerHTML = `
-            <div class="truncate pr-2">
-                <div class="text-xs font-semibold text-slate-200 truncate">${name}</div>
-                <div class="text-[10px] text-emerald-400">Saved to Disk (${formatBytes(size)})</div>
-            </div>
-            <span class="px-3 py-1.5 bg-emerald-950 text-emerald-400 text-[11px] font-bold rounded-lg shrink-0">Done</span>
-        `;
-        list.prepend(row);
+        row.className = 'flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60 gap-3';
+        const details = document.createElement('div');
+        details.className = 'truncate pr-2 min-w-0';
+        const title = document.createElement('div');
+        title.className = 'text-xs font-semibold text-slate-200 truncate';
+        title.textContent = name;
+        const sizeText = document.createElement('div');
+        sizeText.className = 'text-[10px] text-emerald-400';
+        sizeText.textContent = `Ready to save · ${formatBytes(size)}`;
+        details.append(title, sizeText);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        link.textContent = 'Save';
+        link.className = 'px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-lg shrink-0 transition-colors';
+        row.append(details, link);
+        $('received-files-list').prepend(row);
     }
 
+    // ----------------------------- Cancellation ----------------------------
     async function cancelTransfer() {
         isCancelled = true;
         isTransferring = false;
-        await cleanupReceiverStreams(true);
-        if (conn && conn.open) {
-            try { conn.send({ type: 'cancel' }); } catch(e){}
-        }
-        showToast("Transfer cancelled.", "error");
-        setTimeout(() => resetApp(), 1200);
+        if (pendingSaveReject) pendingSaveReject(new Error('Transfer cancelled.'));
+        pendingSaveInfo = pendingSaveResolve = pendingSaveReject = null;
+        $('save-action-box').classList.add('hidden');
+        rejectAllAcks(new Error('Transfer cancelled.'));
+        try { if (connection && connection.open) connection.send({ type: 'cancel' }); } catch (_) {}
+        await cleanupActiveStorage(true);
+        incomingFileInfo = null;
+        showToast('Transfer cancelled.', 'error');
+        setTimeout(resetApp, 900);
     }
 
     async function handleRemoteCancel() {
         isCancelled = true;
         isTransferring = false;
-        await cleanupReceiverStreams(true);
-        showToast("Transfer cancelled by the other device!", "error");
-        setTimeout(() => resetApp(), 1500);
+        uploadRunning = false;
+        if (pendingSaveReject) pendingSaveReject(new Error('Transfer cancelled by the other device.'));
+        pendingSaveInfo = pendingSaveResolve = pendingSaveReject = null;
+        $('save-action-box').classList.add('hidden');
+        rejectAllAcks(new Error('Transfer cancelled by the other device.'));
+        await cleanupActiveStorage(true);
+        incomingFileInfo = null;
+        showToast('Transfer cancelled by the other device.', 'error');
+        setTimeout(resetApp, 1000);
     }
 
-    function resetApp() {
-        location.reload();
+    async function resetApp() {
+        isCancelled = true;
+        senderModeActive = false;
+        connecting = false;
+        uploadRunning = false;
+        isTransferring = false;
+        if (pendingSaveReject) pendingSaveReject(new Error('Returned to Home.'));
+        pendingSaveInfo = pendingSaveResolve = pendingSaveReject = null;
+        await stopScanner();
+        await cleanupActiveStorage(true);
+        rejectAllAcks(new Error('Returned to Home.'));
+        if (sendReadyReject) { sendReadyReject(new Error('Returned to Home.')); sendReadyResolve = sendReadyReject = null; }
+        if (sendSavedReject) { sendSavedReject(new Error('Returned to Home.')); sendSavedResolve = sendSavedReject = null; }
+        try { if (connection) connection.close(); } catch (_) {}
+        connection = null;
+        await releaseWakeLock();
+        completedObjectURLs.forEach(url => { try { URL.revokeObjectURL(url); } catch (_) {} });
+        completedObjectURLs = [];
+        for (const item of completedOPFSFiles) {
+            try { await item.folder.removeEntry(item.name); } catch (_) {}
+        }
+        completedOPFSFiles = [];
+        fileQueue = [];
+        totalBatchSize = totalBatchSent = 0;
+        $('file-input').value = '';
+        $('manual-pin-input').value = '';
+        $('menu').classList.remove('hidden');
+        $('send-section').classList.add('hidden');
+        $('receive-section').classList.add('hidden');
+        $('qr-container').classList.remove('hidden');
+        $('send-status').classList.remove('hidden');
+        $('file-transfer-area').classList.add('hidden');
+        $('selected-file-box').classList.add('hidden');
+        $('send-progress-box').classList.add('hidden');
+        $('receive-progress-box').classList.add('hidden');
+        $('save-action-box').classList.add('hidden');
+        $('scanner-wrapper').classList.remove('hidden');
+        $('received-history-box').classList.add('hidden');
+        $('received-files-list').replaceChildren();
+        $('file-name-display').replaceChildren();
+        $('qrcode').replaceChildren();
+        $('drop-area').classList.remove('hidden');
+        $('send-action-btn').disabled = false;
+        $('send-action-btn').textContent = 'Send Now 🚀';
+        setStatus('send-status', 'Waiting for receiver to connect...');
+        setStatus('receive-status', 'Scan QR code or enter sender PIN.');
+        isCancelled = false;
+        if (isPeerReady) setNetworkStatus('P2P Engine Ready', true);
     }
 
-    function formatBytes(bytes, decimals = 2) {
-        if (!bytes || bytes === 0) return '0 B';
-        const k = 1024;
-        const dm = decimals < 0 ? 0 : decimals;
-        const sizes = ['B', 'KB', 'MB', 'GB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+    // ----------------------------- UI bindings -----------------------------
+    const dropArea = $('drop-area');
+    if (dropArea) {
+        ['dragenter', 'dragover'].forEach(evt => dropArea.addEventListener(evt, event => {
+            event.preventDefault();
+            dropArea.classList.add('drag-active');
+        }));
+        ['dragleave', 'drop'].forEach(evt => dropArea.addEventListener(evt, event => {
+            event.preventDefault();
+            dropArea.classList.remove('drag-active');
+        }));
+        dropArea.addEventListener('drop', event => {
+            const files = event.dataTransfer && event.dataTransfer.files;
+            if (!files || !files.length) return;
+            const input = $('file-input');
+            try { input.files = files; handleFileSelect(input); }
+            catch (_) { showToast('Please use Tap to select files on this browser.', 'error'); }
+        });
     }
+    $('manual-pin-input').addEventListener('input', event => {
+        event.target.value = event.target.value.replace(/\D/g, '').slice(0, 4);
+    });
+    $('manual-pin-input').addEventListener('keydown', event => {
+        if (event.key === 'Enter') connectWithPin();
+    });
+    window.addEventListener('beforeunload', () => {
+        completedObjectURLs.forEach(url => { try { URL.revokeObjectURL(url); } catch (_) {} });
+    });
 
-    function formatTime(seconds) {
-        if (!isFinite(seconds) || seconds < 0) return 'Calculating...';
-        if (seconds < 2) return 'Almost done';
-        if (seconds < 60) return Math.round(seconds) + 's left';
-        const mins = Math.floor(seconds / 60);
-        const secs = Math.round(seconds % 60);
-        return `${mins}m ${secs}s left`;
-    }
+    // Expose only the functions used by the existing inline HTML controls.
+    Object.assign(window, {
+        startSend,
+        startReceive,
+        handleFileSelect,
+        resetFileSelection,
+        startQueueUpload,
+        connectWithPin,
+        chooseSaveLocation,
+        cancelTransfer,
+        resetApp
+    });
 
-    function showToast(message, type = "info") {
-        const existing = document.getElementById('custom-toast');
-        if (existing) existing.remove();
-
-        const colors = type === "error" 
-            ? "bg-rose-950/90 border-rose-500/40 text-rose-200" 
-            : "bg-slate-900/95 border-blue-500/40 text-blue-200";
-
-        const toast = document.createElement('div');
-        toast.id = 'custom-toast';
-        toast.className = `fixed top-5 left-1/2 transform -translate-x-1/2 ${colors} backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl z-50 text-xs font-semibold border transition-all flex items-center space-x-2.5`;
-        toast.innerHTML = `<span>${type === "error" ? "⚠️" : "⚡"}</span><span>${message}</span>`;
-        document.body.appendChild(toast);
-
-        setTimeout(() => {
-            if (toast.parentNode) {
-                toast.style.opacity = '0';
-                setTimeout(() => toast.remove(), 300);
-            }
-        }, 3500);
-    }
+    // PeerJS is small enough to start first. Camera and QR libraries load only on demand.
+    loadScript([
+        'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js',
+        'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'
+    ]).then(initPeer).catch(error => {
+        setNetworkStatus('P2P library could not load', false, true);
+        showToast(error.message, 'error');
+    });
+})();
 </script>
 
 </body>
