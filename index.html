@@ -316,6 +316,65 @@
     let activeStorage = null;
     let completedObjectURLs = [];
     let completedOPFSFiles = [];
+    let batchTransferId = '';
+
+    const RESUME_KEY_PREFIX = 'QuickDropResume:';
+    const DONE_KEY_PREFIX = 'QuickDropDone:';
+
+    function createTransferId() {
+        try {
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+        } catch (_) {
+            return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+        }
+    }
+
+    function getResumeKey(batchId, fileIndex) {
+        return `${RESUME_KEY_PREFIX}${batchId}:${fileIndex}`;
+    }
+
+    function getDoneKey(batchId, fileIndex) {
+        return `${DONE_KEY_PREFIX}${batchId}:${fileIndex}`;
+    }
+
+    function readSessionRecord(key) {
+        try {
+            const value = sessionStorage.getItem(key);
+            return value ? JSON.parse(value) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function writeSessionRecord(key, value) {
+        try { sessionStorage.setItem(key, JSON.stringify(value)); return true; }
+        catch (_) { return false; }
+    }
+
+    function removeSessionRecord(key) {
+        try { sessionStorage.removeItem(key); } catch (_) {}
+    }
+
+    function fileBatchFingerprint(files) {
+        return JSON.stringify(files.map(file => ({ name: file.name, size: file.size, type: file.type, lastModified: file.lastModified })));
+    }
+
+    function getOrCreateBatchId(files) {
+        const fingerprint = fileBatchFingerprint(files);
+        try {
+            const oldFingerprint = sessionStorage.getItem('QuickDropSenderFingerprint');
+            const oldId = sessionStorage.getItem('QuickDropSenderBatchId');
+            if (oldFingerprint === fingerprint && oldId) return oldId;
+            const newId = createTransferId();
+            sessionStorage.setItem('QuickDropSenderFingerprint', fingerprint);
+            sessionStorage.setItem('QuickDropSenderBatchId', newId);
+            return newId;
+        } catch (_) {
+            return createTransferId();
+        }
+    }
 
     function randomPin() {
         return String(Math.floor(1000 + Math.random() * 9000));
@@ -656,7 +715,7 @@
             pendingSaveReject = null;
             $('save-action-box').classList.add('hidden');
             setStatus('receive-status', 'Save location ready. Receiving directly to your selected file.', 'success');
-            sendControl({ type: 'ready' });
+            sendControl({ type: 'ready', offset: 0 });
             if (resolve) resolve();
         } catch (error) {
             if (pendingSaveInfo === info) {
@@ -722,9 +781,11 @@
                 if (pendingSaveReject) pendingSaveReject(new Error('Connection closed while waiting for a save location.'));
                 pendingSaveInfo = pendingSaveResolve = pendingSaveReject = null;
                 if (isTransferring && !isCancelled) {
-                    await cleanupActiveStorage(true);
+                    try { await receiveQueue; } catch (_) {}
+                    await preserveActiveStorageForResume();
+                    incomingFileInfo = null;
                     isTransferring = false;
-                    setStatus('receive-status', 'Connection closed before the transfer finished. Please reconnect.', 'error');
+                    setStatus('receive-status', 'Connection closed. Reconnect to the same sender to resume the transfer.', 'error');
                     $('scanner-wrapper').classList.remove('hidden');
                     startScanner();
                 } else if (!opened && !isCancelled) {
@@ -754,7 +815,7 @@
                 const resolve = sendReadyResolve;
                 sendReadyResolve = null;
                 sendReadyReject = null;
-                resolve();
+                resolve(msg);
             } else if (msg.type === 'ack') {
                 const waiter = ackWaiters.get(msg.seq);
                 if (waiter) {
@@ -784,8 +845,14 @@
             if (isTransferring && !isCancelled) {
                 isTransferring = false;
                 uploadRunning = false;
-                showToast('Connection lost during transfer.', 'error');
-                setStatus('send-status', 'Connection lost. Return Home and reconnect.', 'error');
+                showToast('Connection lost during transfer. Scan the QR again to reconnect, then press Send Now to resume.', 'error');
+                $('qr-container').classList.remove('hidden');
+                $('send-status').classList.remove('hidden');
+                setStatus('send-status', 'Connection lost. Scan this QR again (or enter the same PIN), then press Send Now to resume.');
+                if (fileQueue.length) $('selected-file-box').classList.remove('hidden');
+                $('send-progress-box').classList.add('hidden');
+                $('send-action-btn').disabled = false;
+                $('send-action-btn').textContent = 'Resume / Send Now 🚀';
             }
         });
     }
@@ -801,6 +868,7 @@
     function handleFileSelect(input) {
         if (!input.files || !input.files.length) return;
         fileQueue = Array.from(input.files);
+        batchTransferId = getOrCreateBatchId(fileQueue);
         totalBatchSize = fileQueue.reduce((sum, file) => sum + file.size, 0);
         totalBatchSent = 0;
         $('drop-area').classList.add('hidden');
@@ -857,20 +925,32 @@
         const metadataReady = waitForSignal('ready');
         connection.send({
             type: 'metadata',
+            batchId: batchTransferId,
             filename: safeFileName(file.name),
             filetype: file.type || 'application/octet-stream',
             filesize: file.size,
             fileIndex: index,
             totalFiles: fileQueue.length
         });
-        await metadataReady;
+        const readyInfo = await metadataReady || {};
+        if (readyInfo.skip === true) {
+            totalBatchSent += file.size;
+            updateSendProgress(file, file.size);
+            showToast(`Already received: ${file.name}`, 'info');
+            return;
+        }
 
-        let offset = 0;
-        let sequence = 0;
+        let offset = Number.isSafeInteger(Number(readyInfo.offset))
+            ? Math.max(0, Math.min(file.size, Number(readyInfo.offset)))
+            : 0;
+        if (offset < file.size) offset = Math.floor(offset / CHUNK_SIZE) * CHUNK_SIZE;
+        let sequence = Math.ceil(offset / CHUNK_SIZE);
+        totalBatchSent += offset;
         sendLastTime = Date.now();
-        sendLastBytes = 0;
+        sendLastBytes = totalBatchSent;
         sendSpeed = 0;
         $('current-sending-file').textContent = `(${index + 1}/${fileQueue.length}) ${file.name}`;
+        if (offset > 0) updateSendProgress(file, offset);
 
         while (offset < file.size && !isCancelled) {
             while (ackWaiters.size >= MAX_IN_FLIGHT && !isCancelled) {
@@ -947,6 +1027,7 @@
                 await sendOneFile(fileQueue[i], i);
             }
             if (!isCancelled) {
+                try { if (connection && connection.open) connection.send({ type: 'batch_complete', batchId: batchTransferId, totalFiles: fileQueue.length }); } catch (_) {}
                 $('send-progress-bar').style.width = '100%';
                 $('send-percent-label').textContent = '100%';
                 $('overall-send-bar').style.width = '100%';
@@ -1018,6 +1099,66 @@
         });
     }
 
+    async function openResumableStorage(info) {
+        if (!info.batchId || !navigator.storage || typeof navigator.storage.getDirectory !== 'function') return null;
+        const key = getResumeKey(info.batchId, info.fileIndex);
+        const record = readSessionRecord(key);
+        if (!record || record.filename !== info.filename || record.filesize !== info.filesize || record.filetype !== info.filetype || !record.tempName) return null;
+        try {
+            const root = await navigator.storage.getDirectory();
+            const folder = await root.getDirectoryHandle('QuickDropTransfers', { create: true });
+            const handle = await folder.getFileHandle(record.tempName, { create: false });
+            const existingFile = await handle.getFile();
+            if (existingFile.size > info.filesize) {
+                await folder.removeEntry(record.tempName);
+                removeSessionRecord(key);
+                return null;
+            }
+            let offset = existingFile.size;
+            if (offset < info.filesize) offset = Math.floor(offset / CHUNK_SIZE) * CHUNK_SIZE;
+            const writable = await handle.createWritable({ keepExistingData: true });
+            await writable.truncate(offset);
+            await writable.seek(offset);
+            return { type: 'opfs', folder, tempName: record.tempName, handle, writable, size: info.filesize, resumeOffset: offset };
+        } catch (_) {
+            removeSessionRecord(key);
+            return null;
+        }
+    }
+
+    async function preserveActiveStorageForResume() {
+        const storage = activeStorage;
+        const info = incomingFileInfo;
+        if (!storage) return;
+        if (storage.type === 'opfs' && info && info.batchId) {
+            try {
+                if (storage.writable) {
+                    await storage.writable.close();
+                    storage.writable = null;
+                }
+                const file = await storage.handle.getFile();
+                let offset = file.size;
+                if (offset < info.filesize) offset = Math.floor(offset / CHUNK_SIZE) * CHUNK_SIZE;
+                if (offset !== file.size) {
+                    const trimWriter = await storage.handle.createWritable({ keepExistingData: true });
+                    await trimWriter.truncate(offset);
+                    await trimWriter.close();
+                }
+                writeSessionRecord(getResumeKey(info.batchId, info.fileIndex), {
+                    filename: info.filename,
+                    filesize: info.filesize,
+                    filetype: info.filetype,
+                    tempName: storage.tempName
+                });
+                activeStorage = null;
+                return;
+            } catch (error) {
+                console.warn('Could not preserve the partial transfer for resume:', error);
+            }
+        }
+        await cleanupActiveStorage(true);
+    }
+
     async function createIncomingStorage(info) {
         const expectedSize = Number(info.filesize);
         if (!Number.isSafeInteger(expectedSize) || expectedSize < 0) throw new Error('Sender supplied an invalid file size.');
@@ -1046,7 +1187,8 @@
                 const tempName = `transfer-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.bin`;
                 const handle = await folder.getFileHandle(tempName, { create: true });
                 const writable = await handle.createWritable({ keepExistingData: false });
-                return { type: 'opfs', folder, tempName, handle, writable, size: expectedSize };
+                if (info.batchId) writeSessionRecord(getResumeKey(info.batchId, info.fileIndex), { filename: info.filename, filesize: expectedSize, filetype: info.filetype, tempName });
+                return { type: 'opfs', folder, tempName, handle, writable, size: expectedSize, resumeOffset: 0 };
             } catch (error) {
                 if (error && (error.name === 'QuotaExceededError' || /Not enough browser storage/.test(error.message || ''))) throw error;
             }
@@ -1057,7 +1199,7 @@
         }
         await openDB();
         await clearIDB();
-        return { type: 'idb', size: expectedSize };
+        return { type: 'idb', size: expectedSize, resumeOffset: 0 };
     }
 
     async function cleanupActiveStorage(aborted = false) {
@@ -1074,6 +1216,8 @@
             if (aborted && storage.folder && storage.tempName) {
                 try { await storage.folder.removeEntry(storage.tempName); } catch (_) {}
             }
+        } else if (storage.type === 'direct' && aborted) {
+            try { if (storage.writable && typeof storage.writable.abort === 'function') await storage.writable.abort(); } catch (_) {}
         } else if (storage.type === 'idb' && aborted) {
             try { await clearIDB(); } catch (_) {}
         }
@@ -1092,6 +1236,7 @@
             const safeInfo = {
                 filename: safeFileName(msg.filename),
                 filetype: String(msg.filetype || 'application/octet-stream').slice(0, 120),
+                batchId: /^[a-f0-9-]{8,80}$/i.test(String(msg.batchId || '')) ? String(msg.batchId) : '',
                 filesize: Number(msg.filesize),
                 fileIndex: Math.max(0, Number(msg.fileIndex) || 0),
                 totalFiles: Math.max(1, Number(msg.totalFiles) || 1)
@@ -1111,6 +1256,16 @@
             $('receive-speed-label').textContent = '0 B/s';
             $('receive-eta-label').textContent = 'Preparing storage...';
             try {
+                if (safeInfo.batchId) {
+                    const doneKey = getDoneKey(safeInfo.batchId, safeInfo.fileIndex);
+                    const completed = readSessionRecord(doneKey);
+                    if (completed && completed.filename === safeInfo.filename && completed.filesize === safeInfo.filesize && completed.filetype === safeInfo.filetype) {
+                        $('receive-progress-box').classList.add('hidden');
+                        setStatus('receive-status', `Already received: ${safeInfo.filename}. Continuing the remaining files.`, 'success');
+                        sendControl({ type: 'ready', skip: true, offset: safeInfo.filesize });
+                        return;
+                    }
+                }
                 if (typeof window.showSaveFilePicker === 'function') {
                     pendingSaveInfo = safeInfo;
                     $('save-action-message').textContent = `The sender is waiting. Choose where to save “${safeInfo.filename}”. This writes directly to the selected file.`;
@@ -1121,9 +1276,15 @@
                         pendingSaveReject = reject;
                     });
                 } else {
-                    activeStorage = await createIncomingStorage(safeInfo);
-                    setStatus('receive-status', 'Saving in browser storage. Keep this tab open until the download is ready.', 'success');
-                    sendControl({ type: 'ready' });
+                    activeStorage = await openResumableStorage(safeInfo);
+                    if (!activeStorage) activeStorage = await createIncomingStorage(safeInfo);
+                    const resumeOffset = Number(activeStorage.resumeOffset) || 0;
+                    receivedSize = resumeOffset;
+                    expectedChunkSequence = Math.ceil(resumeOffset / CHUNK_SIZE);
+                    setStatus('receive-status', resumeOffset > 0
+                        ? `Resuming ${safeInfo.filename} from ${formatBytes(resumeOffset)}.`
+                        : 'Saving in browser storage. Keep this tab open until the download is ready.', 'success');
+                    sendControl({ type: 'ready', offset: resumeOffset });
                 }
             } catch (error) {
                 $('save-action-box').classList.add('hidden');
@@ -1155,8 +1316,13 @@
                 throw new Error(`File was incomplete (${formatBytes(receivedSize)} of ${formatBytes(incomingFileInfo.filesize)} received).`);
             }
             const savedInfo = incomingFileInfo;
-            const url = await finalizeIncomingFile(savedInfo);
-            if (url) addReceivedFileToHistory(savedInfo.filename, savedInfo.filesize, url);
+            const finalized = await finalizeIncomingFile(savedInfo);
+            const url = finalized ? finalized.url : null;
+            if (savedInfo.batchId) {
+                writeSessionRecord(getDoneKey(savedInfo.batchId, savedInfo.fileIndex), { filename: savedInfo.filename, filesize: savedInfo.filesize, filetype: savedInfo.filetype });
+                removeSessionRecord(getResumeKey(savedInfo.batchId, savedInfo.fileIndex));
+            }
+            if (url) addReceivedFileToHistory(savedInfo.filename, savedInfo.filesize, url, finalized.fileLike);
             else addDirectSavedHistory(savedInfo.filename, savedInfo.filesize);
             incomingFileInfo = null;
             isTransferring = false;
@@ -1165,6 +1331,15 @@
             $('receive-percent-label').textContent = '100%';
             setStatus('receive-status', `Saved successfully: ${savedInfo.filename}`, 'success');
             sendControl({ type: 'saved' });
+        } else if (msg.type === 'batch_complete') {
+            const batchId = String(msg.batchId || '');
+            const totalFiles = Math.max(0, Math.min(1000, Number(msg.totalFiles) || 0));
+            if (/^[a-f0-9-]{8,80}$/i.test(batchId)) {
+                for (let i = 0; i < totalFiles; i++) removeSessionRecord(getDoneKey(batchId, i));
+            }
+            isTransferring = false;
+            incomingFileInfo = null;
+            $('receive-progress-box').classList.add('hidden');
         } else if (msg.type === 'cancel') {
             isCancelled = true;
             isTransferring = false;
@@ -1218,7 +1393,7 @@
         completedObjectURLs.push(url);
         if (storage.type === 'opfs') completedOPFSFiles.push({ folder: storage.folder, name: storage.tempName });
         activeStorage = null;
-        return url;
+        return { url, fileLike };
     }
 
     function addDirectSavedHistory(name, size) {
@@ -1241,7 +1416,7 @@
         $('received-files-list').prepend(row);
     }
 
-    function addReceivedFileToHistory(name, size, url) {
+    function addReceivedFileToHistory(name, size, url, fileLike) {
         $('received-history-box').classList.remove('hidden');
         const row = document.createElement('div');
         row.className = 'flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60 gap-3';
@@ -1254,12 +1429,36 @@
         sizeText.className = 'text-[10px] text-emerald-400';
         sizeText.textContent = `Ready to save · ${formatBytes(size)}`;
         details.append(title, sizeText);
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-2 shrink-0';
         const link = document.createElement('a');
         link.href = url;
         link.download = name;
+        link.target = '_blank';
+        link.rel = 'noopener';
         link.textContent = 'Save';
-        link.className = 'px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-lg shrink-0 transition-colors';
-        row.append(details, link);
+        link.className = 'px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-lg transition-colors';
+        actions.appendChild(link);
+        if (typeof navigator.share === 'function' && fileLike && typeof File === 'function') {
+            const shareButton = document.createElement('button');
+            shareButton.type = 'button';
+            shareButton.textContent = 'Share';
+            shareButton.className = 'px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold rounded-lg transition-colors';
+            shareButton.addEventListener('click', async () => {
+                try {
+                    const shareFile = new File([fileLike], name, { type: fileLike.type || 'application/octet-stream' });
+                    if (navigator.canShare && !navigator.canShare({ files: [shareFile] })) {
+                        throw new Error('This browser cannot share this file. Use Save instead.');
+                    }
+                    await navigator.share({ files: [shareFile], title: name });
+                } catch (error) {
+                    if (error && error.name === 'AbortError') return;
+                    showToast((error && error.message) || 'Sharing is unavailable. Use Save instead.', 'error');
+                }
+            });
+            actions.appendChild(shareButton);
+        }
+        row.append(details, actions);
         $('received-files-list').prepend(row);
     }
 
@@ -1268,6 +1467,7 @@
         isCancelled = true;
         isTransferring = false;
         if (pendingSaveReject) pendingSaveReject(new Error('Transfer cancelled.'));
+        if (incomingFileInfo && incomingFileInfo.batchId) removeSessionRecord(getResumeKey(incomingFileInfo.batchId, incomingFileInfo.fileIndex));
         pendingSaveInfo = pendingSaveResolve = pendingSaveReject = null;
         $('save-action-box').classList.add('hidden');
         rejectAllAcks(new Error('Transfer cancelled.'));
@@ -1283,6 +1483,7 @@
         isTransferring = false;
         uploadRunning = false;
         if (pendingSaveReject) pendingSaveReject(new Error('Transfer cancelled by the other device.'));
+        if (incomingFileInfo && incomingFileInfo.batchId) removeSessionRecord(getResumeKey(incomingFileInfo.batchId, incomingFileInfo.fileIndex));
         pendingSaveInfo = pendingSaveResolve = pendingSaveReject = null;
         $('save-action-box').classList.add('hidden');
         rejectAllAcks(new Error('Transfer cancelled by the other device.'));
