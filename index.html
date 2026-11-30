@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>⚡ Wi-Fi File Share Ultra</title>
+    <title>⚡ Wi-Fi File Share Ultra Pro</title>
     <!-- PeerJS for WebRTC Data Channel -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <!-- QRCode Generator -->
@@ -39,12 +39,10 @@
             border: 1px solid rgba(255, 255, 255, 0.06);
         }
 
-        /* Custom Scrollbar */
         ::-webkit-scrollbar { width: 5px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
 
-        /* Pulse Ring Animation */
         .radar-pulse {
             position: relative;
         }
@@ -64,14 +62,12 @@
             100% { opacity: 0.65; transform: scale(1.02); }
         }
 
-        /* Drag Over Effect */
         .drag-active {
             border-color: #3b82f6 !important;
             background: rgba(59, 130, 246, 0.15) !important;
             transform: scale(1.01);
         }
 
-        /* HTML5 QR Scanner Overrides */
         #reader video { border-radius: 1rem; object-fit: cover; }
         #reader__scan_region { border-radius: 1rem; }
     </style>
@@ -97,7 +93,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            🚀 <span class="text-blue-400 font-bold">Direct P2P Pipeline:</span> Connect both devices to the same Wi-Fi or Mobile Hotspot for maximum local transfer speed with zero file size limits.
+            🚀 <span class="text-blue-400 font-bold">4-Digit PIN Connect:</span> Connect via QR code or simply type the 4-digit PIN displayed on the sender's screen!
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -105,7 +101,7 @@
                 <span class="p-2 bg-white/10 rounded-xl text-xl group-hover:scale-110 transition-transform">📤</span>
                 <div class="text-left">
                     <div class="text-base">Send Files</div>
-                    <div class="text-[11px] text-blue-200 font-normal">Generate QR code to share</div>
+                    <div class="text-[11px] text-blue-200 font-normal">Generate QR & 4-Digit PIN</div>
                 </div>
             </div>
             <span class="text-white/70 group-hover:translate-x-1 transition-transform">→</span>
@@ -116,7 +112,7 @@
                 <span class="p-2 bg-white/10 rounded-xl text-xl group-hover:scale-110 transition-transform">📥</span>
                 <div class="text-left">
                     <div class="text-base">Receive Files</div>
-                    <div class="text-[11px] text-emerald-200 font-normal">Scan QR or enter Connection ID</div>
+                    <div class="text-[11px] text-emerald-200 font-normal">Scan QR or enter 4-Digit PIN</div>
                 </div>
             </div>
             <span class="text-white/70 group-hover:translate-x-1 transition-transform">→</span>
@@ -125,22 +121,17 @@
 
     <!-- SENDER SECTION -->
     <div id="send-section" class="hidden space-y-4">
-        <!-- QR & ID Display -->
         <div id="qr-container" class="text-center space-y-3 transition-all duration-300">
-            <p class="text-slate-300 font-semibold text-xs">Scan this QR code from the receiving device</p>
-            <div class="p-4 bg-white rounded-2xl shadow-xl inline-block">
-                <div id="qrcode"></div>
-            </div>
+            <p class="text-slate-300 font-semibold text-xs">Scan QR code OR enter this 4-Digit PIN on receiver's phone</p>
             
-            <!-- Manual Copy ID Option -->
-            <div class="glass-inner p-2.5 rounded-xl flex items-center justify-between max-w-xs mx-auto">
-                <div class="text-left overflow-hidden pr-2">
-                    <div class="text-[10px] text-slate-400 uppercase font-bold">Connection ID</div>
-                    <div id="my-peer-id-text" class="text-xs font-mono text-blue-400 truncate">Generating...</div>
-                </div>
-                <button onclick="copyPeerId()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold rounded-lg transition-colors shrink-0">
-                    Copy
-                </button>
+            <!-- 4-Digit PIN Display Badge -->
+            <div class="glass-inner py-3 px-6 rounded-2xl inline-block border border-blue-500/30">
+                <div class="text-[10px] text-slate-400 uppercase font-bold tracking-widest mb-1">Your 4-Digit PIN</div>
+                <div id="pin-code-display" class="text-3xl font-mono font-extrabold text-blue-400 tracking-widest">----</div>
+            </div>
+
+            <div class="p-3 bg-white rounded-2xl shadow-xl inline-block">
+                <div id="qrcode"></div>
             </div>
         </div>
         
@@ -155,7 +146,6 @@
                 <span>Peer Connected! Ready for Ultra Transfer</span>
             </div>
             
-            <!-- Drag & Drop Zone -->
             <div id="drop-area" class="border-2 border-dashed border-slate-600 hover:border-blue-500 glass-inner rounded-2xl p-6 text-center relative transition-all cursor-pointer">
                 <span class="text-4xl block mb-2">📁</span>
                 <span class="text-sm font-bold text-slate-200 block">Tap or Drag Multiple Files Here</span>
@@ -163,7 +153,6 @@
                 <input type="file" id="file-input" multiple onchange="handleFileSelect(this)" class="absolute inset-0 opacity-0 cursor-pointer">
             </div>
             
-            <!-- Selected Queue List -->
             <div id="selected-file-box" class="hidden space-y-3 glass-inner p-4 rounded-2xl">
                 <div class="flex justify-between items-center">
                     <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Selected Files (<span id="queue-count">0</span>)</span>
@@ -187,7 +176,6 @@
                     <span id="send-eta-label" class="text-slate-400">Calculating...</span>
                 </div>
                 
-                <!-- Current File Bar -->
                 <div>
                     <div class="flex justify-between text-[11px] text-slate-300 mb-1">
                         <span id="current-sending-file" class="truncate max-w-[75%] font-medium">File...</span>
@@ -198,7 +186,6 @@
                     </div>
                 </div>
 
-                <!-- Overall Batch Progress -->
                 <div class="pt-1 border-t border-slate-700/50">
                     <div class="flex justify-between text-[11px] text-slate-400 mb-1">
                         <span id="send-stats-label">0 MB / 0 MB</span>
@@ -223,15 +210,15 @@
     <!-- RECEIVER SECTION -->
     <div id="receive-section" class="hidden space-y-4">
         <div id="scanner-wrapper" class="space-y-3">
-            <p class="text-slate-300 font-semibold text-xs text-center">Point camera at the sender's QR code</p>
+            <p class="text-slate-300 font-semibold text-xs text-center">Scan QR code OR enter sender's 4-Digit PIN</p>
             <div id="reader" class="w-full rounded-2xl overflow-hidden border border-slate-700 bg-black/40"></div>
             
-            <!-- Manual ID Connect Fallback -->
+            <!-- 4-Digit PIN Input Fallback -->
             <div class="pt-2">
-                <div class="text-[11px] text-slate-400 text-center mb-2">— OR ENTER CONNECTION ID —</div>
+                <div class="text-[11px] text-slate-400 text-center mb-2">— OR ENTER 4-DIGIT PIN —</div>
                 <div class="flex space-x-2">
-                    <input type="text" id="manual-peer-input" placeholder="Paste Sender ID here..." class="flex-1 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
-                    <button onclick="connectManualId()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all">
+                    <input type="number" id="manual-pin-input" maxlength="4" placeholder="e.g. 4829" class="flex-1 bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 text-center">
+                    <button onclick="connectWithPin()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all">
                         Connect
                     </button>
                 </div>
@@ -242,7 +229,6 @@
             Initializing camera...
         </div>
 
-        <!-- Live Receiving Progress -->
         <div id="receive-progress-box" class="hidden space-y-3 glass-inner p-4 rounded-2xl">
             <div class="flex justify-between items-center text-xs font-bold">
                 <span id="receive-speed-label" class="text-emerald-400">0 MB/s</span>
@@ -269,7 +255,6 @@
             </button>
         </div>
 
-        <!-- Received Files Download History -->
         <div id="received-history-box" class="hidden space-y-2 glass-inner p-4 rounded-2xl">
             <div class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Completed Downloads</div>
             <div id="received-files-list" class="space-y-2 max-h-40 overflow-y-auto pr-1"></div>
@@ -282,8 +267,11 @@
 </div>
 
 <script>
-    // Initialize PeerJS with Google STUN servers for fast NAT traversal
-    const peer = new Peer({
+    // Generate a random 4-digit PIN prefix for Peer ID mapping
+    const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
+    const customPeerId = "wifishare-" + randomPin;
+
+    const peer = new Peer(customPeerId, {
         config: {
             'iceServers': [
                 { urls: 'stun:stun.l.google.com:19302' },
@@ -298,23 +286,19 @@
     let isPeerReady = false;
     let wakeLock = null;
 
-    // High-Performance Transfer Constants
-    const CHUNK_SIZE = 262144; // 256KB optimal WebRTC chunk size
-    const MAX_BUFFER_AMOUNT = 4 * 1024 * 1024; // 4MB WebRTC Buffer Threshold (Prevents memory crashes & maximizes speed)
+    const CHUNK_SIZE = 262144; // 256KB
+    const MAX_BUFFER_AMOUNT = 4 * 1024 * 1024; // 4MB
 
-    // Transfer State Variables
     let fileQueue = [];
     let totalBatchSize = 0;
     let totalBatchSent = 0;
     let isCancelled = false;
     let isTransferring = false;
 
-    // Speed & ETA Variables
     let lastTime = 0;
     let lastBytes = 0;
     let smoothedSpeed = 0;
 
-    // Keep device screen awake during transfers
     async function requestWakeLock() {
         try {
             if ('wakeLock' in navigator && !wakeLock) {
@@ -323,19 +307,17 @@
         } catch (err) {}
     }
 
-    // PeerJS Ready Event
     peer.on('open', (id) => {
         isPeerReady = true;
         document.getElementById('network-dot').className = "w-2 h-2 rounded-full bg-emerald-400";
         document.getElementById('network-status-text').innerText = "P2P Engine Ready";
-        document.getElementById('my-peer-id-text').innerText = id;
+        document.getElementById('pin-code-display').innerText = randomPin;
     });
 
     peer.on('error', (err) => {
         showToast("Connection Error: " + err.type, "error");
     });
 
-    // Drag & Drop Listeners
     const dropArea = document.getElementById('drop-area');
     ['dragenter', 'dragover'].forEach(evt => {
         dropArea.addEventListener(evt, (e) => {
@@ -362,15 +344,15 @@
         document.getElementById('menu').classList.add('hidden');
         document.getElementById('send-section').classList.remove('hidden');
 
-        if (isPeerReady) setupSender(peer.id);
-        else peer.on('open', (id) => setupSender(id));
+        if (isPeerReady) setupSender();
+        else peer.on('open', () => setupSender());
     }
 
-    function setupSender(id) {
-        document.getElementById('my-peer-id-text').innerText = id;
+    function setupSender() {
+        document.getElementById('pin-code-display').innerText = randomPin;
         document.getElementById('qrcode').innerHTML = "";
         new QRCode(document.getElementById("qrcode"), {
-            text: id,
+            text: customPeerId,
             width: 170,
             height: 170,
             colorDark: "#090d16",
@@ -397,13 +379,6 @@
                     isTransferring = false;
                 }
             });
-        });
-    }
-
-    function copyPeerId() {
-        const idText = document.getElementById('my-peer-id-text').innerText;
-        navigator.clipboard.writeText(idText).then(() => {
-            showToast("Connection ID copied to clipboard!", "success");
         });
     }
 
@@ -446,7 +421,6 @@
         isTransferring = false;
     }
 
-    // High-Speed Flow-Controlled Queue Uploader
     async function startQueueUpload() {
         if (fileQueue.length === 0) return showToast("Please select files first!", "error");
         if (!conn || !conn.open) return showToast("Peer is not connected!", "error");
@@ -458,7 +432,7 @@
         document.getElementById('selected-file-box').classList.add('hidden');
         document.getElementById('send-progress-box').classList.remove('hidden');
 
-        const dc = conn.dataChannel; // Underlying WebRTC RTCDataChannel
+        const dc = conn.dataChannel;
 
         for (let i = 0; i < fileQueue.length; i++) {
             if (isCancelled) break;
@@ -471,7 +445,6 @@
 
             document.getElementById('current-sending-file').innerText = `(${i + 1}/${fileQueue.length}) ${file.name}`;
 
-            // Send File Metadata
             conn.send({
                 type: 'metadata',
                 filename: file.name,
@@ -481,11 +454,9 @@
                 totalFiles: fileQueue.length
             });
 
-            // Stream file chunks using WebRTC bufferedAmount backpressure control
             while (offset < file.size) {
                 if (isCancelled) break;
 
-                // Pause slightly only if WebRTC send buffer exceeds 4MB (prevents RAM overflow & maintains max speed)
                 if (dc && dc.bufferedAmount > MAX_BUFFER_AMOUNT) {
                     await new Promise(resolve => setTimeout(resolve, 5));
                     continue;
@@ -500,7 +471,6 @@
                 offset += buffer.byteLength;
                 totalBatchSent += buffer.byteLength;
 
-                // Update Speed & UI every 150ms
                 const now = Date.now();
                 const timeDiff = (now - lastTime) / 1000;
                 if (timeDiff >= 0.15 || offset >= file.size) {
@@ -528,7 +498,6 @@
 
             if (!isCancelled) {
                 conn.send({ type: 'file_complete' });
-                // Small pause to let receiver flush blob
                 await new Promise(resolve => setTimeout(resolve, 50));
             }
         }
@@ -552,29 +521,24 @@
         html5QrcodeScanner.start(
             { facingMode: "environment" },
             { fps: 20, qrbox: { width: 220, height: 220 } },
-            onScanSuccess
+            (decodedText) => {
+                if (html5QrcodeScanner) html5QrcodeScanner.stop().catch(() => {});
+                connectToPeer(decodedText);
+            }
         ).then(() => {
-            document.getElementById('receive-status').innerText = "📷 Ready! Scan Sender's QR Code";
+            document.getElementById('receive-status').innerText = "📷 Ready! Scan QR or enter 4-Digit PIN";
         }).catch(() => {
-            document.getElementById('receive-status').innerText = "Camera unavailable. Use Connection ID below.";
+            document.getElementById('receive-status').innerText = "Camera unavailable. Use 4-Digit PIN below.";
         });
     }
 
-    function connectManualId() {
-        const targetId = document.getElementById('manual-peer-input').value.trim();
-        if (!targetId) return showToast("Please paste a valid Connection ID!", "error");
-        onScanSuccess(targetId);
-    }
-
-    function onScanSuccess(decodedText) {
-        if (html5QrcodeScanner) {
-            html5QrcodeScanner.stop().catch(() => {});
-        }
-        document.getElementById('scanner-wrapper').classList.add('hidden');
-        document.getElementById('receive-status').innerText = "Establishing secure P2P tunnel... ⏳";
+    function connectWithPin() {
+        const pinVal = document.getElementById('manual-pin-input').value.trim();
+        if (pinVal.length !== 4) return showToast("Please enter a valid 4-digit PIN!", "error");
         
-        if (isPeerReady) connectToPeer(decodedText);
-        else peer.on('open', () => connectToPeer(decodedText));
+        if (html5QrcodeScanner) html5QrcodeScanner.stop().catch(() => {});
+        const targetId = "wifishare-" + pinVal;
+        connectToPeer(targetId);
     }
 
     let incomingFileInfo = {};
@@ -583,12 +547,20 @@
 
     function connectToPeer(targetId) {
         isCancelled = false;
+        document.getElementById('scanner-wrapper').classList.add('hidden');
+        document.getElementById('receive-status').innerText = "Connecting securely via PIN... ⏳";
+
         conn = peer.connect(targetId, { reliable: true });
 
         conn.on('open', () => {
-            document.getElementById('receive-status').innerText = "⚡ Connected! Waiting for sender to start...";
+            document.getElementById('receive-status').innerText = "⚡ Connected! Waiting for sender...";
             document.getElementById('receive-status').className = "p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20";
-            showToast("Connected to Sender!", "success");
+            showToast("Connected Successfully!", "success");
+        });
+
+        conn.on('error', () => {
+            showToast("Invalid PIN or Sender not found!", "error");
+            setTimeout(() => location.reload(), 2000);
         });
 
         conn.on('data', (msg) => {
@@ -606,7 +578,7 @@
                 document.getElementById('receive-progress-box').classList.remove('hidden');
                 document.getElementById('current-receiving-file').innerText = msg.filename;
                 document.getElementById('receive-file-count').innerText = `File ${msg.fileIndex + 1}/${msg.totalFiles}`;
-                document.getElementById('receive-status').innerText = `Receiving files at high speed...`;
+                document.getElementById('receive-status').innerText = `Receiving files...`;
             } 
             else if (msg.type === 'chunk') {
                 receivedChunks.push(msg.data);
@@ -642,7 +614,6 @@
                 const completeBlob = new Blob(receivedChunks, { type: incomingFileInfo.filetype });
                 const url = URL.createObjectURL(completeBlob);
                 
-                // Auto Trigger Download
                 const a = document.createElement('a');
                 a.href = url;
                 a.download = incomingFileInfo.filename;
@@ -650,10 +621,8 @@
                 a.click();
                 document.body.removeChild(a);
 
-                // Add to Received History List (in case browser blocks auto-download of multiple files)
                 addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
                 
-                // Clear memory array
                 receivedChunks = [];
                 document.getElementById('receive-status').innerText = `✅ Saved: ${incomingFileInfo.filename}`;
             }
@@ -689,7 +658,6 @@
         list.prepend(row);
     }
 
-    // ================= COMMON UTILITIES =================
     function cancelTransfer() {
         isCancelled = true;
         isTransferring = false;
@@ -735,7 +703,7 @@
 
         const colors = type === "error" 
             ? "bg-rose-950/90 border-rose-500/40 text-rose-200" 
-            : "bg-slate-900/95 border-blue-500/40 text-white";
+            : "bg-slate-900/95 border-blue-500/40 text-blue-200";
 
         const toast = document.createElement('div');
         toast.id = 'custom-toast';
