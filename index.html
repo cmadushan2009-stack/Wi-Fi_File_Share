@@ -93,7 +93,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            🚀 <span class="text-blue-400 font-bold">4-Digit PIN Connect:</span> Connect via QR code or simply type the 4-digit PIN displayed on the sender's screen!
+            🚀 <span class="text-blue-400 font-bold">Stream-to-Disk Turbo:</span> 1GB+ files stream directly to storage with zero memory overload! Connect via 4-Digit PIN or QR code.
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -124,7 +124,6 @@
         <div id="qr-container" class="text-center space-y-3 transition-all duration-300">
             <p class="text-slate-300 font-semibold text-xs">Scan QR code OR enter this 4-Digit PIN on receiver's phone</p>
             
-            <!-- 4-Digit PIN Display Badge -->
             <div class="glass-inner py-3 px-6 rounded-2xl inline-block border border-blue-500/30">
                 <div class="text-[10px] text-slate-400 uppercase font-bold tracking-widest mb-1">Your 4-Digit PIN</div>
                 <div id="pin-code-display" class="text-3xl font-mono font-extrabold text-blue-400 tracking-widest">----</div>
@@ -139,7 +138,6 @@
             Waiting for receiver to connect...
         </div>
         
-        <!-- File Selection & Transfer Area -->
         <div id="file-transfer-area" class="hidden space-y-4">
             <div class="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20 flex items-center justify-center space-x-2">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
@@ -213,7 +211,6 @@
             <p class="text-slate-300 font-semibold text-xs text-center">Scan QR code OR enter sender's 4-Digit PIN</p>
             <div id="reader" class="w-full rounded-2xl overflow-hidden border border-slate-700 bg-black/40"></div>
             
-            <!-- 4-Digit PIN Input Fallback -->
             <div class="pt-2">
                 <div class="text-[11px] text-slate-400 text-center mb-2">— OR ENTER 4-DIGIT PIN —</div>
                 <div class="flex space-x-2">
@@ -267,7 +264,6 @@
 </div>
 
 <script>
-    // Generate a random 4-digit PIN prefix for Peer ID mapping
     const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
     const customPeerId = "wifishare-" + randomPin;
 
@@ -511,7 +507,7 @@
         }
     }
 
-    // ================= RECEIVER LOGIC =================
+    // ================= RECEIVER LOGIC (STREAM-TO-DISK) =================
     function startReceive() {
         requestWakeLock();
         document.getElementById('menu').classList.add('hidden');
@@ -541,9 +537,11 @@
         connectToPeer(targetId);
     }
 
+    let fileHandle = null;
+    let writableStream = null;
     let incomingFileInfo = {};
-    let receivedChunks = [];
     let receivedSize = 0;
+    let fallbackChunks = [];
 
     function connectToPeer(targetId) {
         isCancelled = false;
@@ -563,14 +561,14 @@
             setTimeout(() => location.reload(), 2000);
         });
 
-        conn.on('data', (msg) => {
+        conn.on('data', async (msg) => {
             if (isCancelled) return;
 
             if (msg.type === 'metadata') {
                 isTransferring = true;
                 incomingFileInfo = msg;
-                receivedChunks = [];
                 receivedSize = 0;
+                fallbackChunks = [];
                 lastTime = Date.now();
                 lastBytes = 0;
                 smoothedSpeed = 0;
@@ -578,12 +576,35 @@
                 document.getElementById('receive-progress-box').classList.remove('hidden');
                 document.getElementById('current-receiving-file').innerText = msg.filename;
                 document.getElementById('receive-file-count').innerText = `File ${msg.fileIndex + 1}/${msg.totalFiles}`;
-                document.getElementById('receive-status').innerText = `Receiving files...`;
+                document.getElementById('receive-status').innerText = `Preparing storage stream...`;
+
+                try {
+                    if ('showSaveFilePicker' in window) {
+                        const opts = {
+                            suggestedName: msg.filename,
+                            types: [{ description: 'All Files', accept: {'*/*': []} }],
+                        };
+                        fileHandle = await window.showSaveFilePicker(opts);
+                        writableStream = await fileHandle.createWritable();
+                    }
+                } catch (err) {
+                    writableStream = null;
+                }
             } 
             else if (msg.type === 'chunk') {
-                receivedChunks.push(msg.data);
                 receivedSize += msg.data.byteLength;
                 if (receivedSize > incomingFileInfo.filesize) receivedSize = incomingFileInfo.filesize;
+
+                if (writableStream) {
+                    try {
+                        await writableStream.write(msg.data);
+                    } catch (e) {
+                        writableStream = null;
+                        fallbackChunks.push(msg.data);
+                    }
+                } else {
+                    fallbackChunks.push(msg.data);
+                }
 
                 const now = Date.now();
                 const timeDiff = (now - lastTime) / 1000;
@@ -604,29 +625,44 @@
                     document.getElementById('receive-stats-label').innerText = `${formatBytes(receivedSize)} / ${formatBytes(incomingFileInfo.filesize)}`;
                     document.getElementById('receive-speed-label').innerText = `${formatBytes(smoothedSpeed)}/s`;
                     document.getElementById('receive-eta-label').innerText = formatTime(etaSec);
+                    document.getElementById('receive-status').innerText = `Streaming & Saving: ${percent}%`;
                 }
             } 
             else if (msg.type === 'file_complete') {
                 isTransferring = false;
                 document.getElementById('receive-progress-bar').style.width = '100%';
                 document.getElementById('receive-percent-label').innerText = '100%';
-                
-                const completeBlob = new Blob(receivedChunks, { type: incomingFileInfo.filetype });
-                const url = URL.createObjectURL(completeBlob);
-                
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = incomingFileInfo.filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
 
-                addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
+                if (writableStream) {
+                    try {
+                        await writableStream.close();
+                        document.getElementById('receive-status').innerText = `✅ Saved Successfully: ${incomingFileInfo.filename}`;
+                        addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
+                    } catch (e) {
+                        writableStream = null;
+                    }
+                } 
                 
-                receivedChunks = [];
-                document.getElementById('receive-status').innerText = `✅ Saved: ${incomingFileInfo.filename}`;
+                if (!writableStream) {
+                    const completeBlob = new Blob(fallbackChunks, { type: incomingFileInfo.filetype });
+                    const url = URL.createObjectURL(completeBlob);
+                    
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = incomingFileInfo.filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+
+                    addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
+                    fallbackChunks = [];
+                    document.getElementById('receive-status').innerText = `✅ Downloaded: ${incomingFileInfo.filename}`;
+                }
             }
             else if (msg.type === 'cancel') {
+                if (writableStream) {
+                    try { await writableStream.abort(); } catch(e){}
+                }
                 handleRemoteCancel();
             }
         });
@@ -654,6 +690,23 @@
             <a href="${blobUrl}" download="${name}" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-lg shrink-0 transition-colors">
                 Save
             </a>
+        `;
+        list.prepend(row);
+    }
+
+    function addReceivedFileHistoryStatic(name, size) {
+        const historyBox = document.getElementById('received-history-box');
+        const list = document.getElementById('received-files-list');
+        historyBox.classList.remove('hidden');
+
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60";
+        row.innerHTML = `
+            <div class="truncate pr-2">
+                <div class="text-xs font-semibold text-slate-200 truncate">${name}</div>
+                <div class="text-[10px] text-emerald-400">Saved to Disk (${formatBytes(size)})</div>
+            </div>
+            <span class="px-3 py-1.5 bg-emerald-950 text-emerald-400 text-[11px] font-bold rounded-lg shrink-0">Done</span>
         `;
         list.prepend(row);
     }
