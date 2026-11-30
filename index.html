@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share - Ultimate Optimized P2P</title>
+    <title>Quick_Drop P2P - Ultimate Optimized Share</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
@@ -45,7 +45,7 @@
         <h1 class="text-2xl font-extrabold tracking-tight text-white">Quick_Drop &nbsp;&nbsp;P2P</h1>
         <div class="flex items-center justify-center space-x-2 mt-1.5">
             <span id="network-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-            <p id="network-status-text" class="text-slate-400 text-xs font-medium">Engine Initializing...</p>
+            <p id="network-status-text" class="text-slate-400 text-xs font-medium">Initializing P2P Engine...</p>
         </div>
     </div>
 
@@ -62,8 +62,8 @@
     <!-- SENDER SECTION -->
     <div id="send-section" class="hidden space-y-4">
         <div id="qr-container" class="text-center space-y-3">
-            <p class="text-slate-300 text-xs">Scan QR or enter PIN</p>
-            <div class="glass-inner py-3 px-6 rounded-2xl inline-block">
+            <p class="text-slate-300 text-xs">Scan QR code or enter this 4-Digit PIN</p>
+            <div class="glass-inner py-3 px-6 rounded-2xl inline-block border border-blue-500/30">
                 <div id="pin-code-display" class="text-3xl font-mono font-extrabold text-blue-400 tracking-widest">----</div>
             </div>
             <div class="p-3 bg-white rounded-2xl inline-block"><div id="qrcode"></div></div>
@@ -71,30 +71,42 @@
         <div id="file-transfer-area" class="hidden space-y-4">
             <input type="file" id="file-input" multiple onchange="handleFileSelect(this)" class="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer">
             <div id="selected-file-box" class="hidden glass-inner p-4 rounded-2xl text-xs space-y-2">
-                <div id="file-name-display" class="truncate text-slate-200"></div>
-                <button onclick="startQueueUpload()" class="w-full py-3 bg-blue-600 text-white font-bold rounded-xl">Send Now 🚀</button>
+                <div id="file-name-display" class="truncate text-slate-200 font-bold"></div>
+                <button onclick="startQueueUpload()" class="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-lg">Send Now 🚀</button>
+            </div>
+            <div id="send-progress-box" class="hidden glass-inner p-4 rounded-2xl text-xs space-y-2">
+                <div class="flex justify-between font-bold text-blue-400">
+                    <span id="send-speed-label">0 MB/s</span>
+                    <span id="send-percent-label">0%</span>
+                </div>
+                <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
+                    <div id="send-progress-bar" class="bg-blue-500 h-full w-0 transition-all"></div>
+                </div>
             </div>
         </div>
-        <button onclick="resetApp()" class="w-full py-3 glass-inner text-slate-300 rounded-xl text-xs">← Back</button>
+        <button onclick="resetApp()" class="w-full py-3 glass-inner text-slate-300 rounded-xl text-xs">← Back to Home</button>
     </div>
 
     <!-- RECEIVER SECTION -->
     <div id="receive-section" class="hidden space-y-4">
         <div id="scanner-wrapper" class="space-y-3">
             <div id="reader" class="w-full rounded-2xl overflow-hidden bg-black/40"></div>
-            <div class="flex space-x-2">
-                <input type="number" id="manual-pin-input" maxlength="4" placeholder="PIN" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2 text-white text-center">
-                <button onclick="connectWithPin()" class="px-5 py-2 bg-emerald-600 text-white font-bold rounded-xl text-xs">Connect</button>
+            <div class="flex space-x-2 pt-2">
+                <input type="number" id="manual-pin-input" maxlength="4" placeholder="Enter PIN" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2 text-white text-center font-mono tracking-widest text-sm">
+                <button onclick="connectWithPin()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs">Connect</button>
             </div>
         </div>
-        <div id="receive-status" class="p-3 bg-blue-500/10 text-blue-300 rounded-xl text-xs text-center">Ready</div>
+        <div id="receive-status" class="p-3 bg-blue-500/10 text-blue-300 rounded-xl text-xs text-center font-semibold">Ready to connect</div>
         <div id="receive-progress-box" class="hidden glass-inner p-4 rounded-2xl text-xs space-y-2">
-            <div id="receive-percent-label" class="font-bold text-emerald-400">0%</div>
+            <div class="flex justify-between font-bold text-emerald-400">
+                <span id="receive-speed-label">0 MB/s</span>
+                <span id="receive-percent-label">0%</span>
+            </div>
             <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
                 <div id="receive-progress-bar" class="bg-emerald-500 h-full w-0 transition-all"></div>
             </div>
         </div>
-        <button onclick="resetApp()" class="w-full py-3 glass-inner text-slate-300 rounded-xl text-xs">← Back</button>
+        <button onclick="resetApp()" class="w-full py-3 glass-inner text-slate-300 rounded-xl text-xs">← Back to Home</button>
     </div>
 </div>
 
@@ -104,13 +116,13 @@
     const peer = new Peer(customPeerId);
     let conn = null;
     let html5QrcodeScanner = null;
-    const CHUNK_SIZE = 2 * 1024 * 1024; // 2MB
+    const CHUNK_SIZE = 1 * 1024 * 1024; // 1MB chunks for safety
+    const MAX_BUFFER = 8 * 1024 * 1024; // 8MB WebRTC buffer
     let fileQueue = [];
-    let writableStream = null;
 
     peer.on('open', () => {
         document.getElementById('network-dot').className = "w-2 h-2 rounded-full bg-emerald-400";
-        document.getElementById('network-status-text').innerText = "Engine Ready";
+        document.getElementById('network-status-text').innerText = "P2P Engine Ready";
         document.getElementById('pin-code-display').innerText = randomPin;
     });
 
@@ -121,7 +133,7 @@
     }
 
     function setupSender() {
-        new QRCode(document.getElementById("qrcode"), { text: customPeerId, width: 150, height: 150 });
+        new QRCode(document.getElementById("qrcode"), { text: customPeerId, width: 160, height: 160 });
         peer.on('connection', (c) => {
             conn = c;
             conn.on('open', () => {
@@ -142,17 +154,40 @@
     async function startQueueUpload() {
         const file = fileQueue[0];
         let offset = 0;
+        document.getElementById('selected-file-box').classList.add('hidden');
+        document.getElementById('send-progress-box').classList.remove('hidden');
+
         conn.send({ type: 'metadata', filename: file.name, filetype: file.type, filesize: file.size });
 
+        const dc = conn.dataChannel;
+        let lastTime = Date.now();
+        let lastBytes = 0;
+
         while (offset < file.size) {
+            if (dc && dc.bufferedAmount > MAX_BUFFER) {
+                await new Promise(r => setTimeout(r, 10));
+                continue;
+            }
+
             const slice = file.slice(offset, offset + CHUNK_SIZE);
             const buffer = await slice.arrayBuffer();
             conn.send({ type: 'chunk', data: buffer });
             offset += buffer.byteLength;
-            await new Promise(r => setTimeout(r, 2));
+
+            const percent = Math.round((offset / file.size) * 100);
+            document.getElementById('send-progress-bar').style.width = percent + '%';
+            document.getElementById('send-percent-label').innerText = percent + '%';
+
+            const now = Date.now();
+            if (now - lastTime >= 500) {
+                const speed = ((offset - lastBytes) / (now - lastTime)) * 1000;
+                document.getElementById('send-speed-label').innerText = formatBytes(speed) + '/s';
+                lastTime = now;
+                lastBytes = offset;
+            }
         }
         conn.send({ type: 'file_complete' });
-        alert("Sent successfully!");
+        document.getElementById('send-speed-label').innerText = "Completed! 🎉";
     }
 
     function startReceive() {
@@ -160,66 +195,139 @@
         document.getElementById('receive-section').classList.remove('hidden');
         html5QrcodeScanner = new Html5Qrcode("reader");
         html5QrcodeScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 200 }, (text) => {
-            html5QrcodeScanner.stop();
+            html5QrcodeScanner.stop().catch(()=>{});
             connectToPeer(text);
+        }).catch(() => {
+            document.getElementById('receive-status').innerText = "Camera unavailable. Use 4-Digit PIN.";
         });
     }
 
     function connectWithPin() {
         const pin = document.getElementById('manual-pin-input').value.trim();
-        if (pin.length === 4) connectToPeer("wifishare-" + pin);
+        if (pin.length === 4) {
+            if (html5QrcodeScanner) html5QrcodeScanner.stop().catch(()=>{});
+            connectToPeer("wifishare-" + pin);
+        }
     }
 
-    // Initialize Web Worker with Wasm Integration
-    const worker = new Worker('worker.js');
+    let incomingMeta = null;
+    let receivedChunks = [];
+    let receivedSize = 0;
+    let db = null;
 
-    worker.onmessage = async function(e) {
-        const msg = e.data;
-        if (msg.type === 'progress') {
-            const percent = Math.round((msg.receivedSize / msg.totalSize) * 100);
-            document.getElementById('receive-progress-bar').style.width = percent + '%';
-            document.getElementById('receive-percent-label').innerText = percent + '%';
-        } else if (msg.type === 'done') {
-            // File System Access API (Streams API) direct write
-            if (writableStream) {
-                await msg.blob.stream().pipeTo(writableStream);
-                document.getElementById('receive-status').innerText = "✅ Saved Directly to Disk Successfully!";
-            } else {
-                const url = URL.createObjectURL(msg.blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = msg.filename;
-                a.click();
-                document.getElementById('receive-status').innerText = "✅ Download Complete!";
-            }
-        }
-    };
+    // Initialize IndexedDB for safe storage buffering
+    function openDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open("QuickDropDB", 1);
+            req.onupgradeneeded = e => {
+                const dbo = e.target.result;
+                if (!dbo.objectStoreNames.contains("chunks")) {
+                    dbo.createObjectStore("chunks", { keyPath: "id" });
+                }
+            };
+            req.onsuccess = e => { db = e.target.result; resolve(db); };
+            req.onerror = e => reject(e.target.error);
+        });
+    }
 
     async function connectToPeer(targetId) {
         document.getElementById('scanner-wrapper').classList.add('hidden');
-        document.getElementById('receive-progress-box').classList.remove('hidden');
+        document.getElementById('receive-status').innerText = "Connecting securely... ⏳";
+        try { await openDB(); } catch(e){}
+
         conn = peer.connect(targetId);
+
+        conn.on('open', () => {
+            document.getElementById('receive-status').innerText = "Connected! Waiting for file...";
+            document.getElementById('receive-progress-box').classList.remove('hidden');
+        });
+
+        let lastTime = Date.now();
+        let lastBytes = 0;
+        let chunkIdx = 0;
 
         conn.on('data', async (msg) => {
             if (msg.type === 'metadata') {
-                worker.postMessage({ type: 'init', meta: msg });
-                try {
-                    if ('showSaveFilePicker' in window) {
-                        const handle = await window.showSaveFilePicker({
-                            suggestedName: msg.filename,
-                            types: [{ description: 'All Files', accept: {'*/*': []} }]
-                        });
-                        writableStream = await handle.createWritable();
-                    }
-                } catch (err) {
-                    writableStream = null;
-                }
+                incomingMeta = msg;
+                receivedSize = 0;
+                chunkIdx = 0;
             } else if (msg.type === 'chunk') {
-                worker.postMessage({ type: 'chunk', data: msg.data }, [msg.data]);
+                receivedSize += msg.data.byteLength;
+
+                // Write chunks to IndexedDB batch safely to prevent mobile crash
+                if (db) {
+                    const tx = db.transaction(["chunks"], "readwrite");
+                    tx.objectStore("chunks").put({ id: chunkIdx++, data: msg.data });
+                } else {
+                    receivedChunks.push(msg.data);
+                }
+
+                const percent = Math.round((receivedSize / incomingMeta.filesize) * 100);
+                document.getElementById('receive-progress-bar').style.width = percent + '%';
+                document.getElementById('receive-percent-label').innerText = percent + '%';
+                document.getElementById('receive-status').innerText = `Downloading: ${percent}%`;
+
+                const now = Date.now();
+                if (now - lastTime >= 500) {
+                    const speed = ((receivedSize - lastBytes) / (now - lastTime)) * 1000;
+                    document.getElementById('receive-speed-label').innerText = formatBytes(speed) + '/s';
+                    lastTime = now;
+                    lastBytes = receivedSize;
+                }
             } else if (msg.type === 'file_complete') {
-                worker.postMessage({ type: 'complete' });
+                document.getElementById('receive-status').innerText = "Saving file to storage... 💾";
+
+                let finalBlob;
+                if (db) {
+                    const tx = db.transaction(["chunks"], "readonly");
+                    const store = tx.objectStore("chunks");
+                    const allData = await new Promise(res => {
+                        store.getAll().onsuccess = e => res(e.target.result.sort((a,b)=>a.id-b.id).map(x=>x.data));
+                    });
+                    finalBlob = new Blob(allData, { type: incomingMeta.filetype });
+                    
+                    // Clear IDB
+                    db.transaction(["chunks"], "readwrite").objectStore("chunks").clear();
+                } else {
+                    finalBlob = new Blob(receivedChunks, { type: incomingMeta.filetype });
+                    receivedChunks = [];
+                }
+
+                // Try File System Access API if supported (Desktops)
+                if ('showSaveFilePicker' in window) {
+                    try {
+                        const handle = await window.showSaveFilePicker({
+                            suggestedName: incomingMeta.filename,
+                            types: [{ description: 'Files', accept: {'*/*': []} }]
+                        });
+                        const writable = await handle.createWritable();
+                        await writable.write(finalBlob);
+                        await writable.close();
+                        document.getElementById('receive-status').innerText = "✅ Saved Successfully to Disk!";
+                        return;
+                    } catch (e) {}
+                }
+
+                // Mobile fallback download
+                const url = URL.createObjectURL(finalBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = incomingMeta.filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+                document.getElementById('receive-status').innerText = "✅ Download Complete!";
             }
         });
+    }
+
+    function formatBytes(bytes) {
+        if (!bytes || bytes === 0) return '0 B';
+        const k = 1024, sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
     }
 
     function resetApp() { location.reload(); }
