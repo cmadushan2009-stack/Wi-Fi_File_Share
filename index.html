@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share - Optimized & Crash-Free</title>
+    <title>Wi-Fi File Share - High Speed & Crash-Free</title>
     <!-- PeerJS for WebRTC Data Channel -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <!-- QRCode Generator -->
@@ -93,7 +93,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> Send 1GB+ files instantly, No cloud, 100% private & memory optimized with IndexedDB storage.
+            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> High-speed 1GB+ file sharing with batch-optimized IndexedDB storage.
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -282,9 +282,9 @@
     let isPeerReady = false;
     let wakeLock = null;
 
-    // ⚡ CHUNK SIZE 1MB & Max Buffer Threshold
-    const CHUNK_SIZE = 1048576; 
-    const MAX_BUFFER_AMOUNT = 8 * 1024 * 1024; // 8MB WebRTC Buffer
+    // ⚡ CHUNK SIZE 2MB කර වේගය වැඩි කර ඇත (Optimized for High Speed)
+    const CHUNK_SIZE = 2 * 1024 * 1024; 
+    const MAX_BUFFER_AMOUNT = 12 * 1024 * 1024; // 12MB WebRTC Buffer
 
     let fileQueue = [];
     let totalBatchSize = 0;
@@ -455,7 +455,7 @@
                 if (isCancelled) break;
 
                 if (dc && dc.bufferedAmount > MAX_BUFFER_AMOUNT) {
-                    await new Promise(resolve => setTimeout(resolve, 5));
+                    await new Promise(resolve => setTimeout(resolve, 3));
                     continue;
                 }
 
@@ -496,7 +496,7 @@
 
             if (!isCancelled) {
                 conn.send({ type: 'file_complete' });
-                await new Promise(resolve => setTimeout(resolve, 20));
+                await new Promise(resolve => setTimeout(resolve, 15));
             }
         }
 
@@ -509,7 +509,7 @@
         }
     }
 
-    // ================= RECEIVER LOGIC (STREAM-TO-DISK & INDEXEDDB) =================
+    // ================= RECEIVER LOGIC (BATCHED INDEXEDDB STORAGE) =================
     function startReceive() {
         requestWakeLock();
         document.getElementById('menu').classList.add('hidden');
@@ -545,8 +545,9 @@
     let receivedSize = 0;
     let db = null;
     let chunkCounter = 0;
+    let chunkBatch = []; // ⚡ Batched memory buffer for high speed
+    const BATCH_LIMIT = 4; // Write 4 chunks (8MB) at once to Disk
 
-    // IndexedDB Helper for Mobile Storage (Prevents RAM Out-Of-Memory Crash)
     function openDB() {
         return new Promise((resolve, reject) => {
             const request = indexedDB.open("QuickDropDB", 1);
@@ -564,13 +565,21 @@
         });
     }
 
-    function saveChunkToIDB(id, chunkData) {
+    // ⚡ Batched Bulk Write to IndexedDB for Maximum Speed
+    function flushBatchToIDB() {
         return new Promise((resolve, reject) => {
-            if (!db) return resolve();
+            if (!db || chunkBatch.length === 0) return resolve();
             const transaction = db.transaction(["chunks"], "readwrite");
             const store = transaction.objectStore("chunks");
-            store.put({ id: id, data: chunkData });
-            transaction.oncomplete = () => resolve();
+            
+            chunkBatch.forEach(item => {
+                store.put({ id: item.id, data: item.data });
+            });
+
+            transaction.oncomplete = () => {
+                chunkBatch = []; // Clear batch buffer
+                resolve();
+            };
             transaction.onerror = (e) => reject(e.target.error);
         });
     }
@@ -582,7 +591,6 @@
             const store = transaction.objectStore("chunks");
             const request = store.getAll();
             request.onsuccess = (e) => {
-                // Sort by ID to ensure correct file order
                 const sorted = e.target.result.sort((a, b) => a.id - b.id);
                 resolve(sorted.map(item => item.data));
             };
@@ -614,6 +622,7 @@
         } finally {
             writableStream = null;
             fileHandle = null;
+            chunkBatch = [];
             await clearIDB();
         }
     }
@@ -647,6 +656,7 @@
                 incomingFileInfo = msg;
                 receivedSize = 0;
                 chunkCounter = 0;
+                chunkBatch = [];
                 lastTime = Date.now();
                 lastBytes = 0;
                 smoothedSpeed = 0;
@@ -666,7 +676,7 @@
                         writableStream = await fileHandle.createWritable();
                     }
                 } catch (err) {
-                    writableStream = null; // Falls back to IndexedDB for mobile / cancelled picker
+                    writableStream = null;
                 }
             } 
             else if (msg.type === 'chunk') {
@@ -678,11 +688,15 @@
                         await writableStream.write(msg.data);
                     } catch (e) {
                         writableStream = null;
-                        await saveChunkToIDB(chunkCounter++, msg.data);
+                        chunkBatch.push({ id: chunkCounter++, data: msg.data });
+                        if (chunkBatch.length >= BATCH_LIMIT) await flushBatchToIDB();
                     }
                 } else {
-                    // Save chunk directly to IndexedDB (Disk-backed, prevents RAM overflow)
-                    await saveChunkToIDB(chunkCounter++, msg.data);
+                    // Push to batch buffer for ultra-fast writing
+                    chunkBatch.push({ id: chunkCounter++, data: msg.data });
+                    if (chunkBatch.length >= BATCH_LIMIT) {
+                        await flushBatchToIDB();
+                    }
                 }
 
                 const now = Date.now();
@@ -709,6 +723,12 @@
             } 
             else if (msg.type === 'file_complete') {
                 isTransferring = false;
+                
+                // Flush any remaining chunks in batch buffer
+                if (chunkBatch.length > 0) {
+                    await flushBatchToIDB();
+                }
+
                 document.getElementById('receive-progress-bar').style.width = '100%';
                 document.getElementById('receive-percent-label').innerText = '100%';
 
@@ -717,7 +737,6 @@
                     document.getElementById('receive-status').innerText = `✅ Saved Successfully: ${incomingFileInfo.filename}`;
                     addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
                 } else {
-                    // Retrieve chunks from IndexedDB and create Blob for download without RAM crash
                     try {
                         const allChunks = await getAllChunksFromIDB();
                         const completeBlob = new Blob(allChunks, { type: incomingFileInfo.filetype });
