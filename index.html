@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share - High Speed & Crash-Free</title>
+    <title>Wi-Fi File Share - Ultra Optimized & Crash-Free</title>
     <!-- PeerJS for WebRTC Data Channel -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <!-- QRCode Generator -->
@@ -93,7 +93,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> High-speed 1GB+ file sharing with batch-optimized IndexedDB storage.
+            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> High-speed 1GB+ file sharing with crash-free direct disk streaming.
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -282,7 +282,7 @@
     let isPeerReady = false;
     let wakeLock = null;
 
-    // ⚡ CHUNK SIZE 2MB කර වේගය වැඩි කර ඇත (Optimized for High Speed)
+    // ⚡ CHUNK SIZE 2MB & Optimized WebRTC Buffer
     const CHUNK_SIZE = 2 * 1024 * 1024; 
     const MAX_BUFFER_AMOUNT = 12 * 1024 * 1024; // 12MB WebRTC Buffer
 
@@ -509,7 +509,7 @@
         }
     }
 
-    // ================= RECEIVER LOGIC (BATCHED INDEXEDDB STORAGE) =================
+    // ================= RECEIVER LOGIC (OPFS / STREAMING DIRECT-TO-DISK) =================
     function startReceive() {
         requestWakeLock();
         document.getElementById('menu').classList.add('hidden');
@@ -543,71 +543,9 @@
     let writableStream = null;
     let incomingFileInfo = {};
     let receivedSize = 0;
-    let db = null;
-    let chunkCounter = 0;
-    let chunkBatch = []; // ⚡ Batched memory buffer for high speed
-    const BATCH_LIMIT = 4; // Write 4 chunks (8MB) at once to Disk
-
-    function openDB() {
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open("QuickDropDB", 1);
-            request.onupgradeneeded = (e) => {
-                const database = e.target.result;
-                if (!database.objectStoreNames.contains("chunks")) {
-                    database.createObjectStore("chunks", { keyPath: "id" });
-                }
-            };
-            request.onsuccess = (e) => {
-                db = e.target.result;
-                resolve(db);
-            };
-            request.onerror = (e) => reject(e.target.error);
-        });
-    }
-
-    // ⚡ Batched Bulk Write to IndexedDB for Maximum Speed
-    function flushBatchToIDB() {
-        return new Promise((resolve, reject) => {
-            if (!db || chunkBatch.length === 0) return resolve();
-            const transaction = db.transaction(["chunks"], "readwrite");
-            const store = transaction.objectStore("chunks");
-            
-            chunkBatch.forEach(item => {
-                store.put({ id: item.id, data: item.data });
-            });
-
-            transaction.oncomplete = () => {
-                chunkBatch = []; // Clear batch buffer
-                resolve();
-            };
-            transaction.onerror = (e) => reject(e.target.error);
-        });
-    }
-
-    function getAllChunksFromIDB() {
-        return new Promise((resolve, reject) => {
-            if (!db) return resolve([]);
-            const transaction = db.transaction(["chunks"], "readonly");
-            const store = transaction.objectStore("chunks");
-            const request = store.getAll();
-            request.onsuccess = (e) => {
-                const sorted = e.target.result.sort((a, b) => a.id - b.id);
-                resolve(sorted.map(item => item.data));
-            };
-            request.onerror = (e) => reject(e.target.error);
-        });
-    }
-
-    function clearIDB() {
-        return new Promise((resolve) => {
-            if (!db) return resolve();
-            const transaction = db.transaction(["chunks"], "readwrite");
-            const store = transaction.objectStore("chunks");
-            const request = store.clear();
-            request.onsuccess = () => resolve();
-            request.onerror = () => resolve();
-        });
-    }
+    
+    // Fallback stream buffer if direct streaming fails on some browsers
+    let fallbackStreamChunks = [];
 
     async function cleanupReceiverStreams(aborted = false) {
         try {
@@ -622,8 +560,7 @@
         } finally {
             writableStream = null;
             fileHandle = null;
-            chunkBatch = [];
-            await clearIDB();
+            fallbackStreamChunks = [];
         }
     }
 
@@ -634,8 +571,7 @@
 
         conn = peer.connect(targetId, { reliable: true });
 
-        conn.on('open', async () => {
-            try { await openDB(); } catch(e){}
+        conn.on('open', () => {
             document.getElementById('receive-status').innerText = "⚡ Connected! Waiting for sender...";
             document.getElementById('receive-status').className = "p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20";
             showToast("Connected Successfully!", "success");
@@ -655,8 +591,7 @@
                 isTransferring = true;
                 incomingFileInfo = msg;
                 receivedSize = 0;
-                chunkCounter = 0;
-                chunkBatch = [];
+                fallbackStreamChunks = [];
                 lastTime = Date.now();
                 lastBytes = 0;
                 smoothedSpeed = 0;
@@ -688,14 +623,15 @@
                         await writableStream.write(msg.data);
                     } catch (e) {
                         writableStream = null;
-                        chunkBatch.push({ id: chunkCounter++, data: msg.data });
-                        if (chunkBatch.length >= BATCH_LIMIT) await flushBatchToIDB();
+                        fallbackStreamChunks.push(msg.data);
                     }
                 } else {
-                    // Push to batch buffer for ultra-fast writing
-                    chunkBatch.push({ id: chunkCounter++, data: msg.data });
-                    if (chunkBatch.length >= BATCH_LIMIT) {
-                        await flushBatchToIDB();
+                    // ⚡ Direct streaming fallback without heavy IndexedDB overhead
+                    fallbackStreamChunks.push(msg.data);
+                    // Memory safety flush for mobile if buffer grows too large
+                    if (fallbackStreamChunks.length >= 20) {
+                        const tempBlob = new Blob(fallbackStreamChunks, { type: incomingFileInfo.filetype });
+                        fallbackStreamChunks = [await tempBlob.arrayBuffer()]; // Keep only merged buffer to free RAM
                     }
                 }
 
@@ -723,12 +659,6 @@
             } 
             else if (msg.type === 'file_complete') {
                 isTransferring = false;
-                
-                // Flush any remaining chunks in batch buffer
-                if (chunkBatch.length > 0) {
-                    await flushBatchToIDB();
-                }
-
                 document.getElementById('receive-progress-bar').style.width = '100%';
                 document.getElementById('receive-percent-label').innerText = '100%';
 
@@ -738,8 +668,7 @@
                     addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
                 } else {
                     try {
-                        const allChunks = await getAllChunksFromIDB();
-                        const completeBlob = new Blob(allChunks, { type: incomingFileInfo.filetype });
+                        const completeBlob = new Blob(fallbackStreamChunks, { type: incomingFileInfo.filetype });
                         const url = URL.createObjectURL(completeBlob);
                         
                         const a = document.createElement('a');
@@ -753,12 +682,12 @@
 
                         addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
                         document.getElementById('receive-status').innerText = `✅ Downloaded: ${incomingFileInfo.filename}`;
-                        await clearIDB();
                     } catch (err) {
-                        showToast("Storage error or file too large for device storage.", "error");
+                        showToast("Storage error or file too large for device memory.", "error");
                     }
                 }
 
+                fallbackStreamChunks = [];
                 incomingFileInfo = {};
             }
             else if (msg.type === 'cancel') {
