@@ -93,7 +93,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            🚀 <span class="text-blue-400 font-bold">Stream-to-Disk Turbo:</span> 1GB+ files stream directly to storage with zero memory overload! Connect via 4-Digit PIN or QR code.
+            🚀 <span class="text-blue-400 font-bold">Ultra Speed Mode:</span> 1MB High-Throughput Chunks Enabled. Connect via 4-Digit PIN or QR code.
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -282,8 +282,9 @@
     let isPeerReady = false;
     let wakeLock = null;
 
-    const CHUNK_SIZE = 262144; // 256KB
-    const MAX_BUFFER_AMOUNT = 4 * 1024 * 1024; // 4MB
+    // ⚡ CHUNK SIZE 1MB කර වේගය වැඩිකර ඇත
+    const CHUNK_SIZE = 1048576; 
+    const MAX_BUFFER_AMOUNT = 8 * 1024 * 1024; // 8MB WebRTC Buffer
 
     let fileQueue = [];
     let totalBatchSize = 0;
@@ -454,7 +455,7 @@
                 if (isCancelled) break;
 
                 if (dc && dc.bufferedAmount > MAX_BUFFER_AMOUNT) {
-                    await new Promise(resolve => setTimeout(resolve, 5));
+                    await new Promise(resolve => setTimeout(resolve, 3));
                     continue;
                 }
 
@@ -494,7 +495,7 @@
 
             if (!isCancelled) {
                 conn.send({ type: 'file_complete' });
-                await new Promise(resolve => setTimeout(resolve, 50));
+                await new Promise(resolve => setTimeout(resolve, 20));
             }
         }
 
