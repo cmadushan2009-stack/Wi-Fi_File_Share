@@ -3,16 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share - Ultra Optimized & Crash-Free</title>
-    <!-- PeerJS for WebRTC Data Channel -->
+    <title>Wi-Fi File Share - Ultimate Optimized P2P</title>
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
-    <!-- QRCode Generator -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <!-- QR Scanner -->
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
     <style>
@@ -25,785 +20,209 @@
             min-height: 100vh;
             overflow-x: hidden;
         }
-
         .glass-card {
             background: rgba(17, 24, 39, 0.75);
             backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
             border: 1px solid rgba(255, 255, 255, 0.08);
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
         }
-
         .glass-inner {
             background: rgba(30, 41, 59, 0.5);
             border: 1px solid rgba(255, 255, 255, 0.06);
         }
-
         ::-webkit-scrollbar { width: 5px; }
-        ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
-
-        .radar-pulse {
-            position: relative;
-        }
-        .radar-pulse::before {
-            content: '';
-            position: absolute;
-            inset: -4px;
-            border-radius: 1.25rem;
-            background: linear-gradient(45deg, #3b82f6, #10b981);
-            z-index: -1;
-            opacity: 0.4;
-            filter: blur(10px);
-            animation: pulseAnim 2.5s infinite alternate;
-        }
-        @keyframes pulseAnim {
-            0% { opacity: 0.25; transform: scale(0.98); }
-            100% { opacity: 0.65; transform: scale(1.02); }
-        }
-
-        .drag-active {
-            border-color: #3b82f6 !important;
-            background: rgba(59, 130, 246, 0.15) !important;
-            transform: scale(1.01);
-        }
-
         #reader video { border-radius: 1rem; object-fit: cover; }
-        #reader__scan_region { border-radius: 1rem; }
     </style>
 </head>
 <body class="flex items-center justify-center p-4">
 
 <div class="w-full max-w-md glass-card p-6 sm:p-8 rounded-3xl transition-all duration-300">
-    
-    <!-- App Header -->
     <div class="text-center mb-6">
-        <div class="radar-pulse inline-flex items-center justify-center w-16 h-16 bg-gradient-to-tr from-blue-600 to-emerald-500 text-white rounded-2xl shadow-lg mb-3 text-3xl">
+        <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-tr from-blue-600 to-emerald-500 text-white rounded-2xl shadow-lg mb-3 text-3xl">
             ⚡
         </div>
-        <h1 class="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
-           Quick_Drop &nbsp;&nbsp;P2P
-        </h1>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Quick_Drop &nbsp;&nbsp;P2P</h1>
         <div class="flex items-center justify-center space-x-2 mt-1.5">
             <span id="network-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-            <p id="network-status-text" class="text-slate-400 text-xs font-medium">Connecting to P2P Engine...</p>
+            <p id="network-status-text" class="text-slate-400 text-xs font-medium">Engine Initializing...</p>
         </div>
     </div>
 
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
-        <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> High-speed 1GB+ file sharing with crash-free direct disk streaming.
-        </div>
-
-        <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
-            <div class="flex items-center space-x-3">
-                <span class="p-2 bg-white/10 rounded-xl text-xl group-hover:scale-110 transition-transform">📤</span>
-                <div class="text-left">
-                    <div class="text-base">Send Files</div>
-                    <div class="text-[11px] text-blue-200 font-normal">Generate QR & 4-Digit PIN</div>
-                </div>
-            </div>
-            <span class="text-white/70 group-hover:translate-x-1 transition-transform">→</span>
+        <button onclick="startSend()" class="w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-2xl shadow-lg flex items-center justify-between">
+            <span>📤 Send Files</span><span>→</span>
         </button>
-
-        <button onclick="startReceive()" class="group w-full py-4 px-6 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-2xl shadow-lg shadow-emerald-600/25 transition-all transform active:scale-95 flex items-center justify-between">
-            <div class="flex items-center space-x-3">
-                <span class="p-2 bg-white/10 rounded-xl text-xl group-hover:scale-110 transition-transform">📥</span>
-                <div class="text-left">
-                    <div class="text-base">Receive Files</div>
-                    <div class="text-[11px] text-emerald-200 font-normal">Scan QR or enter 4-Digit PIN</div>
-                </div>
-            </div>
-            <span class="text-white/70 group-hover:translate-x-1 transition-transform">→</span>
+        <button onclick="startReceive()" class="w-full py-4 px-6 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold rounded-2xl shadow-lg flex items-center justify-between">
+            <span>📥 Receive Files</span><span>→</span>
         </button>
     </div>
 
     <!-- SENDER SECTION -->
     <div id="send-section" class="hidden space-y-4">
-        <div id="qr-container" class="text-center space-y-3 transition-all duration-300">
-            <p class="text-slate-300 font-semibold text-xs">Scan QR code OR enter this 4-Digit PIN on receiver's phone</p>
-            
-            <div class="glass-inner py-3 px-6 rounded-2xl inline-block border border-blue-500/30">
-                <div class="text-[10px] text-slate-400 uppercase font-bold tracking-widest mb-1">Your 4-Digit PIN</div>
+        <div id="qr-container" class="text-center space-y-3">
+            <p class="text-slate-300 text-xs">Scan QR or enter PIN</p>
+            <div class="glass-inner py-3 px-6 rounded-2xl inline-block">
                 <div id="pin-code-display" class="text-3xl font-mono font-extrabold text-blue-400 tracking-widest">----</div>
             </div>
-
-            <div class="p-3 bg-white rounded-2xl shadow-xl inline-block">
-                <div id="qrcode"></div>
-            </div>
+            <div class="p-3 bg-white rounded-2xl inline-block"><div id="qrcode"></div></div>
         </div>
-        
-        <div id="send-status" class="p-3 bg-amber-500/10 text-amber-300 rounded-xl text-xs font-semibold text-center border border-amber-500/20">
-            Waiting for receiver to connect...
-        </div>
-        
         <div id="file-transfer-area" class="hidden space-y-4">
-            <div class="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20 flex items-center justify-center space-x-2">
-                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                <span>Peer Connected! Ready for Quick Transfer</span>
-            </div>
-            
-            <div id="drop-area" class="border-2 border-dashed border-slate-600 hover:border-blue-500 glass-inner rounded-2xl p-6 text-center relative transition-all cursor-pointer">
-                <span class="text-4xl block mb-2">📁</span>
-                <span class="text-sm font-bold text-slate-200 block">Tap or Drag Multiple Files Here</span>
-                <span class="text-xs text-slate-400 mt-1 block">Videos, Photos, APKs, ZIPs, Documents</span>
-                <input type="file" id="file-input" multiple onchange="handleFileSelect(this)" class="absolute inset-0 opacity-0 cursor-pointer">
-            </div>
-            
-            <div id="selected-file-box" class="hidden space-y-3 glass-inner p-4 rounded-2xl">
-                <div class="flex justify-between items-center">
-                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Selected Files (<span id="queue-count">0</span>)</span>
-                    <span id="total-queue-size" class="text-xs font-bold text-blue-400">0 MB</span>
-                </div>
-                <div id="file-name-display" class="text-xs max-h-36 overflow-y-auto space-y-1.5 pr-1"></div>
-                <div class="grid grid-cols-3 gap-2 pt-1">
-                    <button onclick="resetFileSelection()" class="col-span-1 py-3 bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold rounded-xl text-xs transition-all">
-                        Clear
-                    </button>
-                    <button id="send-action-btn" onclick="startQueueUpload()" class="col-span-2 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 transition-all text-xs">
-                        Send Now 🚀
-                    </button>
-                </div>
-            </div>
-
-            <!-- Live Sending Progress -->
-            <div id="send-progress-box" class="hidden space-y-3 glass-inner p-4 rounded-2xl">
-                <div class="flex justify-between items-center text-xs font-bold">
-                    <span id="send-speed-label" class="text-blue-400">0 MB/s</span>
-                    <span id="send-eta-label" class="text-slate-400">Calculating...</span>
-                </div>
-                
-                <div>
-                    <div class="flex justify-between text-[11px] text-slate-300 mb-1">
-                        <span id="current-sending-file" class="truncate max-w-[75%] font-medium">File...</span>
-                        <span id="send-percent-label" class="font-bold text-blue-400">0%</span>
-                    </div>
-                    <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
-                        <div id="send-progress-bar" class="bg-gradient-to-r from-blue-500 to-indigo-400 h-full transition-all duration-150 w-0 rounded-full"></div>
-                    </div>
-                </div>
-
-                <div class="pt-1 border-t border-slate-700/50">
-                    <div class="flex justify-between text-[11px] text-slate-400 mb-1">
-                        <span id="send-stats-label">0 MB / 0 MB</span>
-                        <span id="overall-send-label">Total: 0%</span>
-                    </div>
-                    <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                        <div id="overall-send-bar" class="bg-emerald-500 h-full transition-all duration-150 w-0 rounded-full"></div>
-                    </div>
-                </div>
-
-                <button onclick="cancelTransfer()" class="w-full py-2.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/30 font-bold rounded-xl text-xs transition-all">
-                    Cancel Transfer
-                </button>
+            <input type="file" id="file-input" multiple onchange="handleFileSelect(this)" class="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer">
+            <div id="selected-file-box" class="hidden glass-inner p-4 rounded-2xl text-xs space-y-2">
+                <div id="file-name-display" class="truncate text-slate-200"></div>
+                <button onclick="startQueueUpload()" class="w-full py-3 bg-blue-600 text-white font-bold rounded-xl">Send Now 🚀</button>
             </div>
         </div>
-
-        <button onclick="resetApp()" class="w-full py-3 glass-inner hover:bg-slate-800 text-slate-300 font-semibold rounded-xl text-xs transition-all">
-            ← Back to Home
-        </button>
+        <button onclick="resetApp()" class="w-full py-3 glass-inner text-slate-300 rounded-xl text-xs">← Back</button>
     </div>
 
     <!-- RECEIVER SECTION -->
     <div id="receive-section" class="hidden space-y-4">
         <div id="scanner-wrapper" class="space-y-3">
-            <p class="text-slate-300 font-semibold text-xs text-center">Scan QR code OR enter sender's 4-Digit PIN</p>
-            <div id="reader" class="w-full rounded-2xl overflow-hidden border border-slate-700 bg-black/40"></div>
-            
-            <div class="pt-2">
-                <div class="text-[11px] text-slate-400 text-center mb-2">— OR ENTER 4-DIGIT PIN —</div>
-                <div class="flex space-x-2">
-                    <input type="number" id="manual-pin-input" maxlength="4" placeholder="e.g. 4829" class="flex-1 bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 text-center">
-                    <button onclick="connectWithPin()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all">
-                        Connect
-                    </button>
-                </div>
+            <div id="reader" class="w-full rounded-2xl overflow-hidden bg-black/40"></div>
+            <div class="flex space-x-2">
+                <input type="number" id="manual-pin-input" maxlength="4" placeholder="PIN" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2 text-white text-center">
+                <button onclick="connectWithPin()" class="px-5 py-2 bg-emerald-600 text-white font-bold rounded-xl text-xs">Connect</button>
             </div>
         </div>
-
-        <div id="receive-status" class="p-3 bg-blue-500/10 text-blue-300 rounded-xl text-xs font-semibold text-center border border-blue-500/20">
-            Initializing camera...
-        </div>
-
-        <div id="receive-progress-box" class="hidden space-y-3 glass-inner p-4 rounded-2xl">
-            <div class="flex justify-between items-center text-xs font-bold">
-                <span id="receive-speed-label" class="text-emerald-400">0 MB/s</span>
-                <span id="receive-eta-label" class="text-slate-400">Calculating...</span>
+        <div id="receive-status" class="p-3 bg-blue-500/10 text-blue-300 rounded-xl text-xs text-center">Ready</div>
+        <div id="receive-progress-box" class="hidden glass-inner p-4 rounded-2xl text-xs space-y-2">
+            <div id="receive-percent-label" class="font-bold text-emerald-400">0%</div>
+            <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
+                <div id="receive-progress-bar" class="bg-emerald-500 h-full w-0 transition-all"></div>
             </div>
-            
-            <div>
-                <div class="flex justify-between text-[11px] text-slate-300 mb-1">
-                    <span id="current-receiving-file" class="truncate max-w-[75%] font-medium">Waiting...</span>
-                    <span id="receive-percent-label" class="font-bold text-emerald-400">0%</span>
-                </div>
-                <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
-                    <div id="receive-progress-bar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full transition-all duration-150 w-0 rounded-full"></div>
-                </div>
-            </div>
-
-            <div class="flex justify-between items-center text-[11px] text-slate-400">
-                <span id="receive-stats-label">0 MB / 0 MB</span>
-                <span id="receive-file-count">File 0/0</span>
-            </div>
-
-            <button onclick="cancelTransfer()" class="w-full py-2.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/30 font-bold rounded-xl text-xs transition-all">
-                Cancel Transfer
-            </button>
         </div>
-
-        <div id="received-history-box" class="hidden space-y-2 glass-inner p-4 rounded-2xl">
-            <div class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Completed Downloads</div>
-            <div id="received-files-list" class="space-y-2 max-h-40 overflow-y-auto pr-1"></div>
-        </div>
-
-        <button onclick="resetApp()" class="w-full py-3 glass-inner hover:bg-slate-800 text-slate-300 font-semibold rounded-xl text-xs transition-all">
-            ← Back to Home
-        </button>
+        <button onclick="resetApp()" class="w-full py-3 glass-inner text-slate-300 rounded-xl text-xs">← Back</button>
     </div>
 </div>
 
 <script>
     const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
     const customPeerId = "wifishare-" + randomPin;
-
-    const peer = new Peer(customPeerId, {
-        config: {
-            'iceServers': [
-                { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' },
-                { urls: 'stun:stun2.l.google.com:19302' }
-            ]
-        }
-    });
-
+    const peer = new Peer(customPeerId);
     let conn = null;
     let html5QrcodeScanner = null;
-    let isPeerReady = false;
-    let wakeLock = null;
-
-    // ⚡ CHUNK SIZE 2MB & Optimized WebRTC Buffer
-    const CHUNK_SIZE = 2 * 1024 * 1024; 
-    const MAX_BUFFER_AMOUNT = 12 * 1024 * 1024; // 12MB WebRTC Buffer
-
+    const CHUNK_SIZE = 2 * 1024 * 1024; // 2MB
     let fileQueue = [];
-    let totalBatchSize = 0;
-    let totalBatchSent = 0;
-    let isCancelled = false;
-    let isTransferring = false;
+    let writableStream = null;
 
-    let lastTime = 0;
-    let lastBytes = 0;
-    let smoothedSpeed = 0;
-
-    async function requestWakeLock() {
-        try {
-            if ('wakeLock' in navigator && !wakeLock) {
-                wakeLock = await navigator.wakeLock.request('screen');
-            }
-        } catch (err) {}
-    }
-
-    peer.on('open', (id) => {
-        isPeerReady = true;
+    peer.on('open', () => {
         document.getElementById('network-dot').className = "w-2 h-2 rounded-full bg-emerald-400";
-        document.getElementById('network-status-text').innerText = "P2P Engine Ready";
+        document.getElementById('network-status-text').innerText = "Engine Ready";
         document.getElementById('pin-code-display').innerText = randomPin;
     });
 
-    peer.on('error', (err) => {
-        showToast("Connection Error: " + err.type, "error");
-    });
-
-    const dropArea = document.getElementById('drop-area');
-    ['dragenter', 'dragover'].forEach(evt => {
-        dropArea.addEventListener(evt, (e) => {
-            e.preventDefault();
-            dropArea.classList.add('drag-active');
-        });
-    });
-    ['dragleave', 'drop'].forEach(evt => {
-        dropArea.addEventListener(evt, (e) => {
-            e.preventDefault();
-            dropArea.classList.remove('drag-active');
-        });
-    });
-    dropArea.addEventListener('drop', (e) => {
-        if (e.dataTransfer.files.length > 0) {
-            document.getElementById('file-input').files = e.dataTransfer.files;
-            handleFileSelect(document.getElementById('file-input'));
-        }
-    });
-
-    // ================= SENDER LOGIC =================
     function startSend() {
-        requestWakeLock();
         document.getElementById('menu').classList.add('hidden');
         document.getElementById('send-section').classList.remove('hidden');
-
-        if (isPeerReady) setupSender();
-        else peer.on('open', () => setupSender());
+        setupSender();
     }
 
     function setupSender() {
-        document.getElementById('pin-code-display').innerText = randomPin;
-        document.getElementById('qrcode').innerHTML = "";
-        new QRCode(document.getElementById("qrcode"), {
-            text: customPeerId,
-            width: 170,
-            height: 170,
-            colorDark: "#090d16",
-            colorLight: "#ffffff",
-            correctLevel: QRCode.CorrectLevel.M
-        });
-
-        peer.on('connection', (connection) => {
-            conn = connection;
+        new QRCode(document.getElementById("qrcode"), { text: customPeerId, width: 150, height: 150 });
+        peer.on('connection', (c) => {
+            conn = c;
             conn.on('open', () => {
                 document.getElementById('qr-container').classList.add('hidden');
-                document.getElementById('send-status').classList.add('hidden');
                 document.getElementById('file-transfer-area').classList.remove('hidden');
-                showToast("Device connected successfully!", "success");
-            });
-
-            conn.on('data', (msg) => {
-                if (msg.type === 'cancel') handleRemoteCancel();
-            });
-
-            conn.on('close', () => {
-                if (isTransferring && !isCancelled) {
-                    showToast("Connection lost with receiver!", "error");
-                    isTransferring = false;
-                }
             });
         });
     }
 
     function handleFileSelect(input) {
-        if (input.files && input.files.length > 0) {
+        if (input.files.length > 0) {
             fileQueue = Array.from(input.files);
-            totalBatchSize = fileQueue.reduce((acc, file) => acc + file.size, 0);
-            
-            document.getElementById('drop-area').classList.add('hidden');
-            const listContainer = document.getElementById('file-name-display');
-            listContainer.innerHTML = "";
-
-            fileQueue.forEach((file, idx) => {
-                const item = document.createElement('div');
-                item.className = "flex justify-between items-center bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/50";
-                item.innerHTML = `
-                    <span class="truncate text-slate-200 max-w-[72%] font-medium">${idx + 1}. ${file.name}</span>
-                    <span class="text-slate-400 text-[11px] font-mono">${formatBytes(file.size)}</span>
-                `;
-                listContainer.appendChild(item);
-            });
-
-            document.getElementById('queue-count').innerText = fileQueue.length;
-            document.getElementById('total-queue-size').innerText = formatBytes(totalBatchSize);
+            document.getElementById('file-name-display').innerText = fileQueue[0].name;
             document.getElementById('selected-file-box').classList.remove('hidden');
         }
     }
 
-    function resetFileSelection() {
-        fileQueue = [];
-        totalBatchSize = 0;
-        totalBatchSent = 0;
-        document.getElementById('file-input').value = "";
-        document.getElementById('drop-area').classList.remove('hidden');
-        document.getElementById('selected-file-box').classList.add('hidden');
-        document.getElementById('send-progress-box').classList.add('hidden');
-        document.getElementById('send-progress-bar').style.width = '0%';
-        document.getElementById('overall-send-bar').style.width = '0%';
-        isCancelled = false;
-        isTransferring = false;
-    }
-
     async function startQueueUpload() {
-        if (fileQueue.length === 0) return showToast("Please select files first!", "error");
-        if (!conn || !conn.open) return showToast("Peer is not connected!", "error");
+        const file = fileQueue[0];
+        let offset = 0;
+        conn.send({ type: 'metadata', filename: file.name, filetype: file.type, filesize: file.size });
 
-        isCancelled = false;
-        isTransferring = true;
-        totalBatchSent = 0;
-
-        document.getElementById('selected-file-box').classList.add('hidden');
-        document.getElementById('send-progress-box').classList.remove('hidden');
-
-        const dc = conn.dataChannel;
-
-        for (let i = 0; i < fileQueue.length; i++) {
-            if (isCancelled) break;
-
-            const file = fileQueue[i];
-            let offset = 0;
-            lastTime = Date.now();
-            lastBytes = 0;
-            smoothedSpeed = 0;
-
-            document.getElementById('current-sending-file').innerText = `(${i + 1}/${fileQueue.length}) ${file.name}`;
-
-            conn.send({
-                type: 'metadata',
-                filename: file.name,
-                filetype: file.type || 'application/octet-stream',
-                filesize: file.size,
-                fileIndex: i,
-                totalFiles: fileQueue.length
-            });
-
-            while (offset < file.size) {
-                if (isCancelled) break;
-
-                if (dc && dc.bufferedAmount > MAX_BUFFER_AMOUNT) {
-                    await new Promise(resolve => setTimeout(resolve, 3));
-                    continue;
-                }
-
-                const slice = file.slice(offset, offset + CHUNK_SIZE);
-                const buffer = await slice.arrayBuffer();
-                
-                if (isCancelled) break;
-                
-                conn.send({ type: 'chunk', data: buffer });
-
-                offset += buffer.byteLength;
-                totalBatchSent += buffer.byteLength;
-
-                const now = Date.now();
-                const timeDiff = (now - lastTime) / 1000;
-                if (timeDiff >= 0.15 || offset >= file.size) {
-                    const bytesDiff = offset - lastBytes;
-                    const instantSpeed = timeDiff > 0 ? bytesDiff / timeDiff : 0;
-                    smoothedSpeed = smoothedSpeed === 0 ? instantSpeed : (smoothedSpeed * 0.7 + instantSpeed * 0.3);
-                    
-                    lastTime = now;
-                    lastBytes = offset;
-
-                    const remainingTotal = totalBatchSize - totalBatchSent;
-                    const etaSec = smoothedSpeed > 0 ? remainingTotal / smoothedSpeed : 0;
-                    const filePercent = Math.min(100, Math.round((offset / file.size) * 100));
-                    const totalPercent = Math.min(100, Math.round((totalBatchSent / totalBatchSize) * 100));
-
-                    document.getElementById('send-progress-bar').style.width = filePercent + '%';
-                    document.getElementById('send-percent-label').innerText = filePercent + '%';
-                    document.getElementById('overall-send-bar').style.width = totalPercent + '%';
-                    document.getElementById('overall-send-label').innerText = `Total: ${totalPercent}%`;
-                    document.getElementById('send-stats-label').innerText = `${formatBytes(totalBatchSent)} / ${formatBytes(totalBatchSize)}`;
-                    document.getElementById('send-speed-label').innerText = `${formatBytes(smoothedSpeed)}/s`;
-                    document.getElementById('send-eta-label').innerText = formatTime(etaSec);
-                }
-            }
-
-            if (!isCancelled) {
-                conn.send({ type: 'file_complete' });
-                await new Promise(resolve => setTimeout(resolve, 15));
-            }
+        while (offset < file.size) {
+            const slice = file.slice(offset, offset + CHUNK_SIZE);
+            const buffer = await slice.arrayBuffer();
+            conn.send({ type: 'chunk', data: buffer });
+            offset += buffer.byteLength;
+            await new Promise(r => setTimeout(r, 2));
         }
-
-        isTransferring = false;
-        if (!isCancelled) {
-            showToast("🎉 All files transferred successfully!", "success");
-            setTimeout(() => {
-                resetFileSelection();
-            }, 2000);
-        }
+        conn.send({ type: 'file_complete' });
+        alert("Sent successfully!");
     }
 
-    // ================= RECEIVER LOGIC (OPFS / STREAMING DIRECT-TO-DISK) =================
     function startReceive() {
-        requestWakeLock();
         document.getElementById('menu').classList.add('hidden');
         document.getElementById('receive-section').classList.remove('hidden');
-
         html5QrcodeScanner = new Html5Qrcode("reader");
-        html5QrcodeScanner.start(
-            { facingMode: "environment" },
-            { fps: 20, qrbox: { width: 220, height: 220 } },
-            (decodedText) => {
-                if (html5QrcodeScanner) html5QrcodeScanner.stop().catch(() => {});
-                connectToPeer(decodedText);
-            }
-        ).then(() => {
-            document.getElementById('receive-status').innerText = "📷 Ready! Scan QR or enter 4-Digit PIN";
-        }).catch(() => {
-            document.getElementById('receive-status').innerText = "Camera unavailable. Use 4-Digit PIN below.";
+        html5QrcodeScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 200 }, (text) => {
+            html5QrcodeScanner.stop();
+            connectToPeer(text);
         });
     }
 
     function connectWithPin() {
-        const pinVal = document.getElementById('manual-pin-input').value.trim();
-        if (pinVal.length !== 4) return showToast("Please enter a valid 4-digit PIN!", "error");
-        
-        if (html5QrcodeScanner) html5QrcodeScanner.stop().catch(() => {});
-        const targetId = "wifishare-" + pinVal;
-        connectToPeer(targetId);
+        const pin = document.getElementById('manual-pin-input').value.trim();
+        if (pin.length === 4) connectToPeer("wifishare-" + pin);
     }
 
-    let fileHandle = null;
-    let writableStream = null;
-    let incomingFileInfo = {};
-    let receivedSize = 0;
-    
-    // Fallback stream buffer if direct streaming fails on some browsers
-    let fallbackStreamChunks = [];
+    // Initialize Web Worker with Wasm Integration
+    const worker = new Worker('worker.js');
 
-    async function cleanupReceiverStreams(aborted = false) {
-        try {
+    worker.onmessage = async function(e) {
+        const msg = e.data;
+        if (msg.type === 'progress') {
+            const percent = Math.round((msg.receivedSize / msg.totalSize) * 100);
+            document.getElementById('receive-progress-bar').style.width = percent + '%';
+            document.getElementById('receive-percent-label').innerText = percent + '%';
+        } else if (msg.type === 'done') {
+            // File System Access API (Streams API) direct write
             if (writableStream) {
-                if (aborted && typeof writableStream.abort === 'function') {
-                    await writableStream.abort();
-                } else if (typeof writableStream.close === 'function') {
-                    await writableStream.close();
-                }
+                await msg.blob.stream().pipeTo(writableStream);
+                document.getElementById('receive-status').innerText = "✅ Saved Directly to Disk Successfully!";
+            } else {
+                const url = URL.createObjectURL(msg.blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = msg.filename;
+                a.click();
+                document.getElementById('receive-status').innerText = "✅ Download Complete!";
             }
-        } catch (e) {
-        } finally {
-            writableStream = null;
-            fileHandle = null;
-            fallbackStreamChunks = [];
         }
-    }
+    };
 
-    function connectToPeer(targetId) {
-        isCancelled = false;
+    async function connectToPeer(targetId) {
         document.getElementById('scanner-wrapper').classList.add('hidden');
-        document.getElementById('receive-status').innerText = "Connecting securely via PIN... ⏳";
-
-        conn = peer.connect(targetId, { reliable: true });
-
-        conn.on('open', () => {
-            document.getElementById('receive-status').innerText = "⚡ Connected! Waiting for sender...";
-            document.getElementById('receive-status').className = "p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20";
-            showToast("Connected Successfully!", "success");
-        });
-
-        conn.on('error', () => {
-            showToast("Invalid PIN or Sender not found!", "error");
-            setTimeout(() => location.reload(), 2000);
-        });
+        document.getElementById('receive-progress-box').classList.remove('hidden');
+        conn = peer.connect(targetId);
 
         conn.on('data', async (msg) => {
-            if (isCancelled) return;
-
             if (msg.type === 'metadata') {
-                await cleanupReceiverStreams(true);
-
-                isTransferring = true;
-                incomingFileInfo = msg;
-                receivedSize = 0;
-                fallbackStreamChunks = [];
-                lastTime = Date.now();
-                lastBytes = 0;
-                smoothedSpeed = 0;
-
-                document.getElementById('receive-progress-box').classList.remove('hidden');
-                document.getElementById('current-receiving-file').innerText = msg.filename;
-                document.getElementById('receive-file-count').innerText = `File ${msg.fileIndex + 1}/${msg.totalFiles}`;
-                document.getElementById('receive-status').innerText = `Preparing storage stream...`;
-
+                worker.postMessage({ type: 'init', meta: msg });
                 try {
                     if ('showSaveFilePicker' in window) {
-                        const opts = {
+                        const handle = await window.showSaveFilePicker({
                             suggestedName: msg.filename,
-                            types: [{ description: 'All Files', accept: {'*/*': []} }],
-                        };
-                        fileHandle = await window.showSaveFilePicker(opts);
-                        writableStream = await fileHandle.createWritable();
+                            types: [{ description: 'All Files', accept: {'*/*': []} }]
+                        });
+                        writableStream = await handle.createWritable();
                     }
                 } catch (err) {
                     writableStream = null;
                 }
-            } 
-            else if (msg.type === 'chunk') {
-                receivedSize += msg.data.byteLength;
-                if (receivedSize > incomingFileInfo.filesize) receivedSize = incomingFileInfo.filesize;
-
-                if (writableStream) {
-                    try {
-                        await writableStream.write(msg.data);
-                    } catch (e) {
-                        writableStream = null;
-                        fallbackStreamChunks.push(msg.data);
-                    }
-                } else {
-                    // ⚡ Direct streaming fallback without heavy IndexedDB overhead
-                    fallbackStreamChunks.push(msg.data);
-                    // Memory safety flush for mobile if buffer grows too large
-                    if (fallbackStreamChunks.length >= 20) {
-                        const tempBlob = new Blob(fallbackStreamChunks, { type: incomingFileInfo.filetype });
-                        fallbackStreamChunks = [await tempBlob.arrayBuffer()]; // Keep only merged buffer to free RAM
-                    }
-                }
-
-                const now = Date.now();
-                const timeDiff = (now - lastTime) / 1000;
-                if (timeDiff >= 0.15 || receivedSize >= incomingFileInfo.filesize) {
-                    const bytesDiff = receivedSize - lastBytes;
-                    const instantSpeed = timeDiff > 0 ? bytesDiff / timeDiff : 0;
-                    smoothedSpeed = smoothedSpeed === 0 ? instantSpeed : (smoothedSpeed * 0.7 + instantSpeed * 0.3);
-                    
-                    lastTime = now;
-                    lastBytes = receivedSize;
-
-                    const remainingBytes = incomingFileInfo.filesize - receivedSize;
-                    const etaSec = smoothedSpeed > 0 ? remainingBytes / smoothedSpeed : 0;
-                    const percent = Math.min(100, Math.round((receivedSize / incomingFileInfo.filesize) * 100));
-
-                    document.getElementById('receive-progress-bar').style.width = percent + '%';
-                    document.getElementById('receive-percent-label').innerText = percent + '%';
-                    document.getElementById('receive-stats-label').innerText = `${formatBytes(receivedSize)} / ${formatBytes(incomingFileInfo.filesize)}`;
-                    document.getElementById('receive-speed-label').innerText = `${formatBytes(smoothedSpeed)}/s`;
-                    document.getElementById('receive-eta-label').innerText = formatTime(etaSec);
-                    document.getElementById('receive-status').innerText = `Streaming & Saving: ${percent}%`;
-                }
-            } 
-            else if (msg.type === 'file_complete') {
-                isTransferring = false;
-                document.getElementById('receive-progress-bar').style.width = '100%';
-                document.getElementById('receive-percent-label').innerText = '100%';
-
-                if (writableStream) {
-                    await cleanupReceiverStreams(false);
-                    document.getElementById('receive-status').innerText = `✅ Saved Successfully: ${incomingFileInfo.filename}`;
-                    addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
-                } else {
-                    try {
-                        const completeBlob = new Blob(fallbackStreamChunks, { type: incomingFileInfo.filetype });
-                        const url = URL.createObjectURL(completeBlob);
-                        
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = incomingFileInfo.filename;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-
-                        setTimeout(() => URL.revokeObjectURL(url), 2000);
-
-                        addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
-                        document.getElementById('receive-status').innerText = `✅ Downloaded: ${incomingFileInfo.filename}`;
-                    } catch (err) {
-                        showToast("Storage error or file too large for device memory.", "error");
-                    }
-                }
-
-                fallbackStreamChunks = [];
-                incomingFileInfo = {};
-            }
-            else if (msg.type === 'cancel') {
-                await cleanupReceiverStreams(true);
-                handleRemoteCancel();
-            }
-        });
-
-        conn.on('close', async () => {
-            if (isTransferring && !isCancelled) {
-                await cleanupReceiverStreams(true);
-                showToast("Transfer interrupted by sender!", "error");
-                isTransferring = false;
+            } else if (msg.type === 'chunk') {
+                worker.postMessage({ type: 'chunk', data: msg.data }, [msg.data]);
+            } else if (msg.type === 'file_complete') {
+                worker.postMessage({ type: 'complete' });
             }
         });
     }
 
-    function addReceivedFileToHistory(name, size, blobUrl) {
-        const historyBox = document.getElementById('received-history-box');
-        const list = document.getElementById('received-files-list');
-        historyBox.classList.remove('hidden');
-
-        const row = document.createElement('div');
-        row.className = "flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60";
-        row.innerHTML = `
-            <div class="truncate pr-2">
-                <div class="text-xs font-semibold text-slate-200 truncate">${name}</div>
-                <div class="text-[10px] text-slate-400">${formatBytes(size)}</div>
-            </div>
-            <a href="${blobUrl}" download="${name}" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-lg shrink-0 transition-colors">
-                Save
-            </a>
-        `;
-        list.prepend(row);
-    }
-
-    function addReceivedFileHistoryStatic(name, size) {
-        const historyBox = document.getElementById('received-history-box');
-        const list = document.getElementById('received-files-list');
-        historyBox.classList.remove('hidden');
-
-        const row = document.createElement('div');
-        row.className = "flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60";
-        row.innerHTML = `
-            <div class="truncate pr-2">
-                <div class="text-xs font-semibold text-slate-200 truncate">${name}</div>
-                <div class="text-[10px] text-emerald-400">Saved to Disk (${formatBytes(size)})</div>
-            </div>
-            <span class="px-3 py-1.5 bg-emerald-950 text-emerald-400 text-[11px] font-bold rounded-lg shrink-0">Done</span>
-        `;
-        list.prepend(row);
-    }
-
-    async function cancelTransfer() {
-        isCancelled = true;
-        isTransferring = false;
-        await cleanupReceiverStreams(true);
-        if (conn && conn.open) {
-            try { conn.send({ type: 'cancel' }); } catch(e){}
-        }
-        showToast("Transfer cancelled.", "error");
-        setTimeout(() => resetApp(), 1200);
-    }
-
-    async function handleRemoteCancel() {
-        isCancelled = true;
-        isTransferring = false;
-        await cleanupReceiverStreams(true);
-        showToast("Transfer cancelled by the other device!", "error");
-        setTimeout(() => resetApp(), 1500);
-    }
-
-    function resetApp() {
-        location.reload();
-    }
-
-    function formatBytes(bytes, decimals = 2) {
-        if (!bytes || bytes === 0) return '0 B';
-        const k = 1024;
-        const dm = decimals < 0 ? 0 : decimals;
-        const sizes = ['B', 'KB', 'MB', 'GB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
-    }
-
-    function formatTime(seconds) {
-        if (!isFinite(seconds) || seconds < 0) return 'Calculating...';
-        if (seconds < 2) return 'Almost done';
-        if (seconds < 60) return Math.round(seconds) + 's left';
-        const mins = Math.floor(seconds / 60);
-        const secs = Math.round(seconds % 60);
-        return `${mins}m ${secs}s left`;
-    }
-
-    function showToast(message, type = "info") {
-        const existing = document.getElementById('custom-toast');
-        if (existing) existing.remove();
-
-        const colors = type === "error" 
-            ? "bg-rose-950/90 border-rose-500/40 text-rose-200" 
-            : "bg-slate-900/95 border-blue-500/40 text-blue-200";
-
-        const toast = document.createElement('div');
-        toast.id = 'custom-toast';
-        toast.className = `fixed top-5 left-1/2 transform -translate-x-1/2 ${colors} backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl z-50 text-xs font-semibold border transition-all flex items-center space-x-2.5`;
-        toast.innerHTML = `<span>${type === "error" ? "⚠️" : "⚡"}</span><span>${message}</span>`;
-        document.body.appendChild(toast);
-
-        setTimeout(() => {
-            if (toast.parentNode) {
-                toast.style.opacity = '0';
-                setTimeout(() => toast.remove(), 300);
-            }
-        }, 3500);
-    }
+    function resetApp() { location.reload(); }
 </script>
-
 </body>
 </html>
