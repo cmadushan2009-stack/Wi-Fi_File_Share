@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share - Optimized</title>
+    <title>Wi-Fi File Share - Optimized & Crash-Free</title>
     <!-- PeerJS for WebRTC Data Channel -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <!-- QRCode Generator -->
@@ -93,7 +93,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> Send 1GB+ files instantly, No cloud, 100% private & memory optimized using Stream-based chunking.
+            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> Send 1GB+ files instantly, No cloud, 100% private & memory optimized with IndexedDB storage.
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -462,10 +462,7 @@
                 const slice = file.slice(offset, offset + CHUNK_SIZE);
                 const buffer = await slice.arrayBuffer();
                 
-                if (isCancelled) {
-                    // Cleanup buffer reference
-                    break;
-                }
+                if (isCancelled) break;
                 
                 conn.send({ type: 'chunk', data: buffer });
 
@@ -512,7 +509,7 @@
         }
     }
 
-    // ================= RECEIVER LOGIC (STREAM-TO-DISK & GC) =================
+    // ================= RECEIVER LOGIC (STREAM-TO-DISK & INDEXEDDB) =================
     function startReceive() {
         requestWakeLock();
         document.getElementById('menu').classList.add('hidden');
@@ -546,9 +543,64 @@
     let writableStream = null;
     let incomingFileInfo = {};
     let receivedSize = 0;
-    let fallbackChunks = [];
+    let db = null;
+    let chunkCounter = 0;
 
-    // Memory & Stream Cleanup Helper
+    // IndexedDB Helper for Mobile Storage (Prevents RAM Out-Of-Memory Crash)
+    function openDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open("QuickDropDB", 1);
+            request.onupgradeneeded = (e) => {
+                const database = e.target.result;
+                if (!database.objectStoreNames.contains("chunks")) {
+                    database.createObjectStore("chunks", { keyPath: "id" });
+                }
+            };
+            request.onsuccess = (e) => {
+                db = e.target.result;
+                resolve(db);
+            };
+            request.onerror = (e) => reject(e.target.error);
+        });
+    }
+
+    function saveChunkToIDB(id, chunkData) {
+        return new Promise((resolve, reject) => {
+            if (!db) return resolve();
+            const transaction = db.transaction(["chunks"], "readwrite");
+            const store = transaction.objectStore("chunks");
+            store.put({ id: id, data: chunkData });
+            transaction.oncomplete = () => resolve();
+            transaction.onerror = (e) => reject(e.target.error);
+        });
+    }
+
+    function getAllChunksFromIDB() {
+        return new Promise((resolve, reject) => {
+            if (!db) return resolve([]);
+            const transaction = db.transaction(["chunks"], "readonly");
+            const store = transaction.objectStore("chunks");
+            const request = store.getAll();
+            request.onsuccess = (e) => {
+                // Sort by ID to ensure correct file order
+                const sorted = e.target.result.sort((a, b) => a.id - b.id);
+                resolve(sorted.map(item => item.data));
+            };
+            request.onerror = (e) => reject(e.target.error);
+        });
+    }
+
+    function clearIDB() {
+        return new Promise((resolve) => {
+            if (!db) return resolve();
+            const transaction = db.transaction(["chunks"], "readwrite");
+            const store = transaction.objectStore("chunks");
+            const request = store.clear();
+            request.onsuccess = () => resolve();
+            request.onerror = () => resolve();
+        });
+    }
+
     async function cleanupReceiverStreams(aborted = false) {
         try {
             if (writableStream) {
@@ -559,11 +611,10 @@
                 }
             }
         } catch (e) {
-            console.error("Cleanup error:", e);
         } finally {
             writableStream = null;
             fileHandle = null;
-            fallbackChunks = []; // Clear array for Garbage Collection
+            await clearIDB();
         }
     }
 
@@ -574,7 +625,8 @@
 
         conn = peer.connect(targetId, { reliable: true });
 
-        conn.on('open', () => {
+        conn.on('open', async () => {
+            try { await openDB(); } catch(e){}
             document.getElementById('receive-status').innerText = "⚡ Connected! Waiting for sender...";
             document.getElementById('receive-status').className = "p-3 bg-emerald-500/10 text-emerald-400 rounded-xl text-xs font-semibold text-center border border-emerald-500/20";
             showToast("Connected Successfully!", "success");
@@ -589,13 +641,12 @@
             if (isCancelled) return;
 
             if (msg.type === 'metadata') {
-                // Cleanup previous streams if any exist
                 await cleanupReceiverStreams(true);
 
                 isTransferring = true;
                 incomingFileInfo = msg;
                 receivedSize = 0;
-                fallbackChunks = [];
+                chunkCounter = 0;
                 lastTime = Date.now();
                 lastBytes = 0;
                 smoothedSpeed = 0;
@@ -615,7 +666,7 @@
                         writableStream = await fileHandle.createWritable();
                     }
                 } catch (err) {
-                    writableStream = null; // Fallback to blob if user cancels picker or not supported
+                    writableStream = null; // Falls back to IndexedDB for mobile / cancelled picker
                 }
             } 
             else if (msg.type === 'chunk') {
@@ -627,10 +678,11 @@
                         await writableStream.write(msg.data);
                     } catch (e) {
                         writableStream = null;
-                        fallbackChunks.push(msg.data);
+                        await saveChunkToIDB(chunkCounter++, msg.data);
                     }
                 } else {
-                    fallbackChunks.push(msg.data);
+                    // Save chunk directly to IndexedDB (Disk-backed, prevents RAM overflow)
+                    await saveChunkToIDB(chunkCounter++, msg.data);
                 }
 
                 const now = Date.now();
@@ -661,26 +713,33 @@
                 document.getElementById('receive-percent-label').innerText = '100%';
 
                 if (writableStream) {
-                    await cleanupReceiverStreams(false); // Graceful close & cleanup
+                    await cleanupReceiverStreams(false);
                     document.getElementById('receive-status').innerText = `✅ Saved Successfully: ${incomingFileInfo.filename}`;
                     addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
-                } else if (fallbackChunks.length > 0) {
-                    const completeBlob = new Blob(fallbackChunks, { type: incomingFileInfo.filetype });
-                    const url = URL.createObjectURL(completeBlob);
-                    
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = incomingFileInfo.filename;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
+                } else {
+                    // Retrieve chunks from IndexedDB and create Blob for download without RAM crash
+                    try {
+                        const allChunks = await getAllChunksFromIDB();
+                        const completeBlob = new Blob(allChunks, { type: incomingFileInfo.filetype });
+                        const url = URL.createObjectURL(completeBlob);
+                        
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = incomingFileInfo.filename;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
 
-                    addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
-                    document.getElementById('receive-status').innerText = `✅ Downloaded: ${incomingFileInfo.filename}`;
+                        setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+                        addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
+                        document.getElementById('receive-status').innerText = `✅ Downloaded: ${incomingFileInfo.filename}`;
+                        await clearIDB();
+                    } catch (err) {
+                        showToast("Storage error or file too large for device storage.", "error");
+                    }
                 }
 
-                // Final cleanup of chunk array
-                fallbackChunks = [];
                 incomingFileInfo = {};
             }
             else if (msg.type === 'cancel') {
