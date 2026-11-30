@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wi-Fi File Share</title>
+    <title>Wi-Fi File Share - Optimized</title>
     <!-- PeerJS for WebRTC Data Channel -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <!-- QRCode Generator -->
@@ -93,7 +93,7 @@
     <!-- MAIN MENU -->
     <div id="menu" class="space-y-4">
         <div class="p-3.5 glass-inner rounded-2xl text-xs text-slate-300 text-center leading-relaxed">
-            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> Send 1GB+ (peak 1.4GB) filesinstantly, No cloud, 100% private & Connect directly between anydevice using a 4-digit PIN or QR code. Works on Android, iOS, Windows, Mac & Linux. No installation required.
+            ⚡ <span class="text-blue-400 font-bold">Quick_Drop&nbsp;P2P :</span> Send 1GB+ files instantly, No cloud, 100% private & memory optimized using Stream-based chunking.
         </div>
 
         <button onclick="startSend()" class="group w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/25 transition-all transform active:scale-95 flex items-center justify-between">
@@ -282,7 +282,7 @@
     let isPeerReady = false;
     let wakeLock = null;
 
-    // ⚡ CHUNK SIZE 1MB කර වේගය වැඩිකර ඇත
+    // ⚡ CHUNK SIZE 1MB & Max Buffer Threshold
     const CHUNK_SIZE = 1048576; 
     const MAX_BUFFER_AMOUNT = 8 * 1024 * 1024; // 8MB WebRTC Buffer
 
@@ -455,14 +455,18 @@
                 if (isCancelled) break;
 
                 if (dc && dc.bufferedAmount > MAX_BUFFER_AMOUNT) {
-                    await new Promise(resolve => setTimeout(resolve, 3));
+                    await new Promise(resolve => setTimeout(resolve, 5));
                     continue;
                 }
 
                 const slice = file.slice(offset, offset + CHUNK_SIZE);
                 const buffer = await slice.arrayBuffer();
                 
-                if (isCancelled) break;
+                if (isCancelled) {
+                    // Cleanup buffer reference
+                    break;
+                }
+                
                 conn.send({ type: 'chunk', data: buffer });
 
                 offset += buffer.byteLength;
@@ -508,7 +512,7 @@
         }
     }
 
-    // ================= RECEIVER LOGIC (STREAM-TO-DISK) =================
+    // ================= RECEIVER LOGIC (STREAM-TO-DISK & GC) =================
     function startReceive() {
         requestWakeLock();
         document.getElementById('menu').classList.add('hidden');
@@ -544,6 +548,25 @@
     let receivedSize = 0;
     let fallbackChunks = [];
 
+    // Memory & Stream Cleanup Helper
+    async function cleanupReceiverStreams(aborted = false) {
+        try {
+            if (writableStream) {
+                if (aborted && typeof writableStream.abort === 'function') {
+                    await writableStream.abort();
+                } else if (typeof writableStream.close === 'function') {
+                    await writableStream.close();
+                }
+            }
+        } catch (e) {
+            console.error("Cleanup error:", e);
+        } finally {
+            writableStream = null;
+            fileHandle = null;
+            fallbackChunks = []; // Clear array for Garbage Collection
+        }
+    }
+
     function connectToPeer(targetId) {
         isCancelled = false;
         document.getElementById('scanner-wrapper').classList.add('hidden');
@@ -566,6 +589,9 @@
             if (isCancelled) return;
 
             if (msg.type === 'metadata') {
+                // Cleanup previous streams if any exist
+                await cleanupReceiverStreams(true);
+
                 isTransferring = true;
                 incomingFileInfo = msg;
                 receivedSize = 0;
@@ -589,7 +615,7 @@
                         writableStream = await fileHandle.createWritable();
                     }
                 } catch (err) {
-                    writableStream = null;
+                    writableStream = null; // Fallback to blob if user cancels picker or not supported
                 }
             } 
             else if (msg.type === 'chunk') {
@@ -635,16 +661,10 @@
                 document.getElementById('receive-percent-label').innerText = '100%';
 
                 if (writableStream) {
-                    try {
-                        await writableStream.close();
-                        document.getElementById('receive-status').innerText = `✅ Saved Successfully: ${incomingFileInfo.filename}`;
-                        addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
-                    } catch (e) {
-                        writableStream = null;
-                    }
-                } 
-                
-                if (!writableStream) {
+                    await cleanupReceiverStreams(false); // Graceful close & cleanup
+                    document.getElementById('receive-status').innerText = `✅ Saved Successfully: ${incomingFileInfo.filename}`;
+                    addReceivedFileHistoryStatic(incomingFileInfo.filename, incomingFileInfo.filesize);
+                } else if (fallbackChunks.length > 0) {
                     const completeBlob = new Blob(fallbackChunks, { type: incomingFileInfo.filetype });
                     const url = URL.createObjectURL(completeBlob);
                     
@@ -656,20 +676,22 @@
                     document.body.removeChild(a);
 
                     addReceivedFileToHistory(incomingFileInfo.filename, incomingFileInfo.filesize, url);
-                    fallbackChunks = [];
                     document.getElementById('receive-status').innerText = `✅ Downloaded: ${incomingFileInfo.filename}`;
                 }
+
+                // Final cleanup of chunk array
+                fallbackChunks = [];
+                incomingFileInfo = {};
             }
             else if (msg.type === 'cancel') {
-                if (writableStream) {
-                    try { await writableStream.abort(); } catch(e){}
-                }
+                await cleanupReceiverStreams(true);
                 handleRemoteCancel();
             }
         });
 
-        conn.on('close', () => {
+        conn.on('close', async () => {
             if (isTransferring && !isCancelled) {
+                await cleanupReceiverStreams(true);
                 showToast("Transfer interrupted by sender!", "error");
                 isTransferring = false;
             }
@@ -712,9 +734,10 @@
         list.prepend(row);
     }
 
-    function cancelTransfer() {
+    async function cancelTransfer() {
         isCancelled = true;
         isTransferring = false;
+        await cleanupReceiverStreams(true);
         if (conn && conn.open) {
             try { conn.send({ type: 'cancel' }); } catch(e){}
         }
@@ -722,9 +745,10 @@
         setTimeout(() => resetApp(), 1200);
     }
 
-    function handleRemoteCancel() {
+    async function handleRemoteCancel() {
         isCancelled = true;
         isTransferring = false;
+        await cleanupReceiverStreams(true);
         showToast("Transfer cancelled by the other device!", "error");
         setTimeout(() => resetApp(), 1500);
     }
